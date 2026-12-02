@@ -1,0 +1,332 @@
+{
+ "tasdiqlangan": "2026-12-02",
+ "lavozimlar": [
+  {
+   "key": "nazoratchi",
+   "title": "Nazoratchi",
+   "emoji": "📋",
+   "dept": "ofis",
+   "questions": [
+    {
+     "key": "kechikkan",
+     "text": "Kechikkanlar: nechta va kim, necha daqiqa?",
+     "kind": "sonli",
+     "label": "Kechikkanlar"
+    },
+    {
+     "key": "kelmagan",
+     "text": "Kelmaganlar: nechta va kim, sababi?",
+     "kind": "sonli",
+     "label": "Kelmaganlar"
+    },
+    {
+     "key": "buzilish",
+     "text": "Aniqlangan qoida buzilishi, berilgan ogohlantirish va jarimalar: nechta, kimga, nima uchun, qancha?",
+     "kind": "sonli",
+     "label": "Qoida buzilishi / ogohlantirish / jarima"
+    },
+    {
+     "key": "namunali",
+     "text": "Namunali ishlagan xodim va sababi",
+     "kind": "matn",
+     "label": "Namunali ishlagan"
+    },
+    {
+     "key": "tavsiya",
+     "text": "Rag'batlantirishga tavsiya (kim, nima uchun)",
+     "kind": "matn",
+     "label": "Rag'batlantirishga tavsiya"
+    },
+    {
+     "key": "hal_qilingan",
+     "text": "Hal qilingan muammo",
+     "kind": "matn",
+     "label": "Hal qilingan muammo"
+    },
+    {
+     "key": "taklif",
+     "text": "Xodimdan tushgan foydali taklif (kimdan, nima)",
+     "kind": "matn",
+     "label": "Foydali taklif"
+    },
+    {
+     "key": "intizom",
+     "text": "Tartib-intizom bo'yicha qilingan ish",
+     "kind": "matn",
+     "label": "Tartib-intizom bo'yicha"
+    },
+    {
+     "key": "rivoj_manba",
+     "text": "Shaxsiy rivojlanish: bugun nima o'qidingiz yoki ko'rdingiz? (kitob, kurs, video — nomi va qancha: bet, dars, daqiqa)",
+     "kind": "matn",
+     "label": "Kitob / kurs / video"
+    },
+    {
+     "key": "rivoj_xulosa",
+     "text": "Undan nimani o'rgandingiz, ishda qanday qo'llaysiz? (1–2 gap)",
+     "kind": "matn",
+     "label": "O'rgangani"
+    }
+   ],
+   "post": "📋 NAZORATCHI HISOBOTI — {sana}\n👤 {fish}\n\n❌ KAMCHILIKLAR\nKechikkanlar: {kechikkan}\nKelmaganlar: {kelmagan}\nQoida buzilishi / ogohlantirish / jarima: {buzilish}\n\n✅ IJOBIY ISHLAR\nNamunali ishlagan: {namunali}\nRag'batlantirishga tavsiya: {tavsiya}\nHal qilingan muammo: {hal_qilingan}\nFoydali taklif: {taklif}\nTartib-intizom bo'yicha: {intizom}\n\n📚 SHAXSIY RIVOJLANISH\nKitob / kurs / video: {rivoj_manba}\nO'rgangani: {rivoj_xulosa}\n━━━━━━━━━━━━\n{natija}"
+  },
+  {
+   "key": "dizayner",
+   "title": "Dizayner",
+   "emoji": "🎨",
+   "dept": "ofis",
+   "questions": [
+    {
+     "key": "olingan",
+     "text": "Bugun nechta vazifa oldingiz?",
+     "kind": "son",
+     "label": "Olingan vazifa"
+    },
+    {
+     "key": "yakunlangan",
+     "text": "Nechtasi yakunlandi? (soni va nomlari)",
+     "kind": "sonli",
+     "label": "Yakunlandi"
+    },
+    {
+     "key": "yakunlanmagan",
+     "text": "Nechtasi yakunlanmadi?",
+     "kind": "son",
+     "label": "Yakunlanmadi"
+    },
+    {
+     "key": "bajarilish",
+     "text": "Yakunlanmaganlari necha foizda? (nomi — %, masalan: Korzinka banner — 70%)",
+     "kind": "matn",
+     "label": "Bajarilish"
+    },
+    {
+     "key": "sabab",
+     "text": "Yakunlanmaganining sababi",
+     "kind": "matn",
+     "label": "Sababi"
+    },
+    {
+     "key": "rivoj_manba",
+     "text": "Shaxsiy rivojlanish: bugun nima o'qidingiz yoki ko'rdingiz? (kitob, kurs, video — nomi va qancha: bet, dars, daqiqa)",
+     "kind": "matn",
+     "label": "Kitob / kurs / video"
+    },
+    {
+     "key": "rivoj_xulosa",
+     "text": "Undan nimani o'rgandingiz, ishda qanday qo'llaysiz? (1–2 gap)",
+     "kind": "matn",
+     "label": "O'rgangani"
+    }
+   ],
+   "post": "🎨 DIZAYNER — {sana}\n👤 {fish}\n\nOlingan vazifa: {olingan} ta\nYakunlandi: {yakunlangan}\nYakunlanmadi: {yakunlanmagan} ta\nBajarilish: {bajarilish}\nYakunlanmaganining sababi: {sabab}\n\n📚 SHAXSIY RIVOJLANISH\nKitob / kurs / video: {rivoj_manba}\nO'rgangani: {rivoj_xulosa}\n━━━━━━━━━━━━\n{natija}"
+  },
+  {
+   "key": "sotuv",
+   "title": "Sotuv menejeri",
+   "emoji": "💼",
+   "dept": "ofis",
+   "questions": [
+    {
+     "key": "lid",
+     "text": "Nechta lid tushdi?",
+     "kind": "son",
+     "label": "Tushgan lid"
+    },
+    {
+     "key": "sovuq",
+     "text": "Nechta sovuq mijoz bilan gaplashdingiz?",
+     "kind": "son",
+     "label": "Sovuq mijoz"
+    },
+    {
+     "key": "issiq",
+     "text": "Nechta issiq mijoz bilan gaplashdingiz?",
+     "kind": "son",
+     "label": "Issiq mijoz"
+    },
+    {
+     "key": "sotuv",
+     "text": "Nechtasi sotuvga aylandi?",
+     "kind": "son",
+     "label": "Sotuvga aylandi"
+    },
+    {
+     "key": "avans",
+     "text": "Olingan avans summasi (so'm)",
+     "kind": "son",
+     "label": "Avans"
+    },
+    {
+     "key": "eski",
+     "text": "Nechta eski mijoz bilan gaplashdingiz?",
+     "kind": "son",
+     "label": "Eski mijoz"
+    },
+    {
+     "key": "izoh",
+     "text": "Izoh: muhim mijoz, yo'qotilgan sotuv va sababi",
+     "kind": "matn",
+     "label": "Izoh"
+    },
+    {
+     "key": "rivoj_manba",
+     "text": "Shaxsiy rivojlanish: bugun nima o'qidingiz yoki ko'rdingiz? (kitob, kurs, video — nomi va qancha: bet, dars, daqiqa)",
+     "kind": "matn",
+     "label": "Kitob / kurs / video"
+    },
+    {
+     "key": "rivoj_xulosa",
+     "text": "Undan nimani o'rgandingiz, ishda qanday qo'llaysiz? (1–2 gap)",
+     "kind": "matn",
+     "label": "O'rgangani"
+    }
+   ],
+   "post": "💼 SOTUV MENEJERI — {sana}\n👤 {fish}\n\nTushgan lid: {lid} ta\nSovuq mijoz bilan gaplashildi: {sovuq} ta\nIssiq mijoz bilan gaplashildi: {issiq} ta\nSotuvga aylandi: {sotuv} ta · Avans: {avans} so'm\nEski mijoz bilan gaplashildi: {eski} ta\nIzoh: {izoh}\n\n📚 SHAXSIY RIVOJLANISH\nKitob / kurs / video: {rivoj_manba}\nO'rgangani: {rivoj_xulosa}\n━━━━━━━━━━━━\n{natija}"
+  },
+  {
+   "key": "ai",
+   "title": "AI xodimi",
+   "emoji": "🤖",
+   "dept": "ofis",
+   "questions": [
+    {
+     "key": "olingan",
+     "text": "Bugun nechta vazifa oldingiz?",
+     "kind": "son",
+     "label": "Olingan vazifa"
+    },
+    {
+     "key": "yakunlangan",
+     "text": "Nechtasi yakunlandi? (soni va nomlari)",
+     "kind": "sonli",
+     "label": "Yakunlandi"
+    },
+    {
+     "key": "avtomat",
+     "text": "Avtomatlashtirish: qaysi jarayon, nima qilindi (bot, prompt, shablon, skript)",
+     "kind": "matn",
+     "label": "Avtomatlashtirish"
+    },
+    {
+     "key": "yordam",
+     "text": "Boshqa bo'limlarga yordam (kimga, nima)",
+     "kind": "matn",
+     "label": "Boshqa bo'limlarga yordam"
+    },
+    {
+     "key": "tejalgan",
+     "text": "Tejalgan vaqt, taxminan (soat)",
+     "kind": "son",
+     "label": "Tejalgan vaqt"
+    },
+    {
+     "key": "rivoj_manba",
+     "text": "Shaxsiy rivojlanish: bugun nima o'qidingiz yoki ko'rdingiz? (kitob, kurs, video — nomi va qancha: bet, dars, daqiqa)",
+     "kind": "matn",
+     "label": "Kitob / kurs / video"
+    },
+    {
+     "key": "rivoj_xulosa",
+     "text": "Undan nimani o'rgandingiz, ishda qanday qo'llaysiz? (1–2 gap)",
+     "kind": "matn",
+     "label": "O'rgangani"
+    }
+   ],
+   "post": "🤖 AI XODIMI — {sana}\n👤 {fish}\n\nOlingan vazifa: {olingan} ta\nYakunlandi: {yakunlangan}\nAvtomatlashtirish: {avtomat}\nBoshqa bo'limlarga yordam: {yordam}\nTejalgan vaqt: {tejalgan} soat\n\n📚 SHAXSIY RIVOJLANISH\nKitob / kurs / video: {rivoj_manba}\nO'rgangani: {rivoj_xulosa}\n━━━━━━━━━━━━\n{natija}"
+  },
+  {
+   "key": "sex_boshligi",
+   "title": "Sex boshlig'i",
+   "emoji": "🏭",
+   "dept": "sex",
+   "questions": [
+    {
+     "key": "olingan",
+     "text": "Nechta buyurtma olindi?",
+     "kind": "son",
+     "label": "Olingan buyurtma"
+    },
+    {
+     "key": "tayyor",
+     "text": "Nechtasi tayyor bo'ldi?",
+     "kind": "son",
+     "label": "Tayyor bo'ldi"
+    },
+    {
+     "key": "jarayonda",
+     "text": "Nechtasi jarayonda?",
+     "kind": "son",
+     "label": "Jarayonda"
+    },
+    {
+     "key": "kechikayotgan",
+     "text": "Kechikayotgan buyurtmalar: nechta, har biri va sababi (masalan: 2 — 1) Makro lightbox, material kelmadi; 2) ...)",
+     "kind": "sonli",
+     "label": "Kechikayotgan"
+    },
+    {
+     "key": "rivoj_manba",
+     "text": "Shaxsiy rivojlanish: bugun nima o'qidingiz yoki ko'rdingiz? (kitob, kurs, video — nomi va qancha: bet, dars, daqiqa)",
+     "kind": "matn",
+     "label": "Kitob / kurs / video"
+    },
+    {
+     "key": "rivoj_xulosa",
+     "text": "Undan nimani o'rgandingiz, ishda qanday qo'llaysiz? (1–2 gap)",
+     "kind": "matn",
+     "label": "O'rgangani"
+    }
+   ],
+   "post": "🏭 SEX BOSHLIG'I — {sana}\n👤 {fish}\n\nOlingan buyurtma: {olingan} ta\nTayyor bo'ldi: {tayyor} ta\nJarayonda: {jarayonda} ta\nKechikayotgan: {kechikayotgan}\n\n📚 SHAXSIY RIVOJLANISH\nKitob / kurs / video: {rivoj_manba}\nO'rgangani: {rivoj_xulosa}\n━━━━━━━━━━━━\n{natija}"
+  },
+  {
+   "key": "olchov",
+   "title": "O'lchov oluvchi",
+   "emoji": "📐",
+   "dept": "sex",
+   "questions": [
+    {
+     "key": "chiqildi",
+     "text": "Nechta obyektga chiqdingiz?",
+     "kind": "son",
+     "label": "Chiqilgan obyekt"
+    },
+    {
+     "key": "olchov",
+     "text": "Nechta o'lchov olindi? (soni va obyekt nomlari / manzillari)",
+     "kind": "sonli",
+     "label": "Olingan o'lchov"
+    },
+    {
+     "key": "topshirildi",
+     "text": "Nechtasi dizaynerga / sexga topshirildi?",
+     "kind": "son",
+     "label": "Topshirildi"
+    },
+    {
+     "key": "qoldirilgan",
+     "text": "Qoldirilgan yoki ko'chirilgan o'lchovlar va sababi",
+     "kind": "matn",
+     "label": "Qoldirilgan ish"
+    },
+    {
+     "key": "rivoj_manba",
+     "text": "Shaxsiy rivojlanish: bugun nima o'qidingiz yoki ko'rdingiz? (kitob, kurs, video — nomi va qancha: bet, dars, daqiqa)",
+     "kind": "matn",
+     "label": "Kitob / kurs / video"
+    },
+    {
+     "key": "rivoj_xulosa",
+     "text": "Undan nimani o'rgandingiz, ishda qanday qo'llaysiz? (1–2 gap)",
+     "kind": "matn",
+     "label": "O'rgangani"
+    }
+   ],
+   "post": "📐 O'LCHOV OLUVCHI — {sana}\n👤 {fish}\n\nChiqilgan obyekt: {chiqildi} ta\nOlingan o'lchov: {olchov}\nDizaynerga / sexga topshirildi: {topshirildi} ta\nQoldirilgan ish va sababi: {qoldirilgan}\n\n📚 SHAXSIY RIVOJLANISH\nKitob / kurs / video: {rivoj_manba}\nO'rgangani: {rivoj_xulosa}\n━━━━━━━━━━━━\n{natija}"
+  }
+ ],
+ "xulosa": {
+  "post": "📊 KUNLIK HISOBOT — {sana}\nTopshirdi: {topshirdi}\n\n🏢 OFIS\n{ofis_royxat}\n\n🏭 SEX\n{sex_royxat}\n\n⚠️ KECHIKIB TOPSHIRDI (22:00 dan keyin, ogohlantirish)\n{kechikkanlar}\n\n❌ HISOBOT BERMAGANLAR (20.000 so'm jarima)\n{bermaganlar}\n\n💰 BUGUNGI NATIJA\nBonus: {bonus_soni} ta xodim = {bonus_summa} so'm\nJarima: {jarima_soni} ta xodim = {jarima_summa} so'm"
+ }
+}

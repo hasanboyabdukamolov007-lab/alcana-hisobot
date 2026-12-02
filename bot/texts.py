@@ -1,6 +1,7 @@
 """Bot yozadigan barcha matnlar. Uslubni o'zgartirish kerak bo'lsa — shu fayl."""
 import random
 from datetime import date, datetime
+import re
 from html import escape as _esc
 
 
@@ -10,7 +11,7 @@ def escape(s: str) -> str:
 from .db import Employee
 from .logic import (BONUS, JARIMA, KECH, KUTILMOQDA, MONTHS, SABABLI, TOPSHIRDI, EmpMonth, Ledger,
                     fmt_day, money)
-from .templates import DEPT_TITLES, ROLES, is_answered, questions_for
+from .templates import DEPT_TITLES, ROLES, SUMMARY_TEMPLATE, is_answered, questions_for
 
 
 def first_name(emp: Employee) -> str:
@@ -28,17 +29,46 @@ def role_title(emp: Employee) -> str:
     return r.title if r else emp.role
 
 
-def report_body(emp: Employee, answers: dict) -> str:
-    lines = []
-    dev_started = False
-    for q in questions_for(emp.role):
-        if q.key.startswith("rivoj") and not dev_started:
-            lines.append("")
-            dev_started = True
-        value = answers.get(q.key)
-        shown = escape(value.strip()) if is_answered(value) else "<i>— javob yo'q</i>"
-        lines.append(f"▪️ <b>{escape(q.short)}:</b> {shown}")
+PLACEHOLDER = re.compile(r"\{(\w+)\}((?: (?:ta|soat|so'm))?)")
+
+
+def _is_header(line: str) -> bool:
+    letters = "".join(ch for ch in re.sub(r"\(.*?\)", "", line) if ch.isalpha())
+    return len(letters) >= 3 and letters.isupper()
+
+
+def fill(template: str, vals: dict[str, str | None]) -> str:
+    """Shablonni to'ldiradi. vals qiymatlari tayyor HTML. Javob yo'q bo'lsa — «—» (birligi bilan birga).
+    Birinchi qator va KATTA HARFLI sarlavhalar qalin."""
+    out, pos = [], 0
+    for m in PLACEHOLDER.finditer(template):
+        out.append(escape(template[pos:m.start()]))
+        key, unit = m.group(1), m.group(2)
+        if key not in vals:
+            out.append(escape(m.group(0)))
+        elif vals[key] is None or vals[key] == "":
+            out.append("—")
+        else:
+            out.append(vals[key] + escape(unit))
+        pos = m.end()
+    out.append(escape(template[pos:]))
+    lines = "".join(out).split("\n")
+    for i, line in enumerate(lines):
+        if line.strip() and (i == 0 or _is_header(line)):
+            lines[i] = f"<b>{line}</b>"
     return "\n".join(lines)
+
+
+def answer_vals(emp: Employee, answers: dict) -> dict[str, str | None]:
+    return {q.key: (escape(answers[q.key].strip()) if is_answered(answers.get(q.key)) else None)
+            for q in questions_for(emp.role)}
+
+
+def report_text(emp: Employee, day: date, answers: dict, natija: str = "") -> str:
+    role = ROLES.get(emp.role)
+    vals = {"sana": fmt_day(day), "fish": mention(emp), "natija": natija, **answer_vals(emp, answers)}
+    text = fill(role.post, vals)
+    return text.rstrip().removesuffix("—").rstrip().removesuffix("━━━━━━━━━━━━").rstrip() if not natija else text
 
 
 def footer(percent: int, late: bool, led: Ledger) -> str:
@@ -49,12 +79,7 @@ def footer(percent: int, late: bool, led: Ledger) -> str:
 
 
 def group_post(emp: Employee, day: date, answers: dict, percent: int, late: bool, led: Ledger) -> str:
-    return (
-        f"📝 <b>Kunlik hisobot — {fmt_day(day)}</b>\n"
-        f"👤 {mention(emp)} · {role_title(emp)}\n\n"
-        f"{report_body(emp, answers)}\n"
-        f"━━━━━━━━━━━━\n{footer(percent, late, led)}"
-    )
+    return report_text(emp, day, answers, footer(percent, late, led))
 
 
 def plain_report(emp: Employee, answers: dict) -> str:
@@ -66,41 +91,42 @@ def plain_report(emp: Employee, answers: dict) -> str:
     return "\n".join(out)
 
 
-# --- 23:00 guruh xulosasi ---
+# --- 22:10 guruh xulosasi (tasdiqlangan shablon) ---
+SUMMARY_LISTS = ("ofis_royxat", "sex_royxat", "kechikkanlar", "bermaganlar")
+
+
+def _num(n: int) -> str:
+    return f"{n:,}".replace(",", ".")
+
+
 def daily_summary(day: date, rows: list[EmpMonth], led: Ledger) -> str:
     done = [em for em in rows if em.days.get(day) in (BONUS, KECH)]
     late = [em for em in rows if em.days.get(day) == KECH]
     missed = [em for em in rows if em.days.get(day) == JARIMA]
-    excused = [em for em in rows if em.days.get(day) == SABABLI]
-    due = len(done) + len(missed)
-    lines = [f"📊 <b>Kunlik hisobot yakuni — {fmt_day(day)}</b>",
-             f"Topshirdi: <b>{len(done)}/{due}</b>", ""]
-    for dept in ("ofis", "sex"):
+
+    def roster(dept: str) -> str:
         part = [em for em in done if em.emp.dept == dept]
-        if not part:
-            continue
-        lines.append(f"<b>{DEPT_TITLES[dept]}</b>")
-        for em in part:
-            warn = f" ⚠️ {em.reports[day].submitted_at:%H:%M}" if em in late else ""
-            lines.append(f"✅ {escape(em.emp.full_name)} — {em.reports[day].percent}%{warn}")
-        lines.append("")
-    if late:
-        lines.append(f"<b>⚠️ Kechikib topshirdi ({led.deadline:%H:%M} dan keyin) — ogohlantirish:</b>")
-        lines += [f"• {mention(em.emp)} — {em.reports[day].submitted_at:%H:%M}" for em in late]
-        lines.append("")
-    if missed:
-        lines.append(f"<b>❌ Topshirmadi — {money(led.fine)} jarima:</b>")
-        lines += [f"• {mention(em.emp)} ({role_title(em.emp)})" for em in missed]
-        lines.append("")
-    if excused:
-        lines.append("🟡 Sababli: " + ", ".join(escape(em.emp.full_name) for em in excused))
-        lines.append("")
-    lines.append(f"💰 Bonus: {money(len(done) * led.bonus)} · Jarima: {money(len(missed) * led.fine)}")
-    if due and not missed and not late:
-        lines.append("\n🔥 Bugun hamma topshirdi. Zo'r, jamoa!")
-    else:
-        lines.append(f"\nErtaga {led.deadline:%H:%M} gacha kutamiz.")
-    return "\n".join(lines)
+        lines = []
+        for i, em in enumerate(part, 1):
+            rep = em.reports[day]
+            warn = f" ⚠️ {rep.submitted_at:%H:%M}" if em in late else ""
+            lines.append(f"{i}. {escape(em.emp.full_name)} — {role_title(em.emp)} — {rep.percent}%{warn}")
+        return "\n".join(lines)
+
+    vals = {
+        "sana": fmt_day(day),
+        "topshirdi": f"{len(done)}/{len(done) + len(missed)}",
+        "ofis_royxat": roster("ofis"),
+        "sex_royxat": roster("sex"),
+        "kechikkanlar": "\n".join(f"• {mention(em.emp)} — {em.reports[day].submitted_at:%H:%M}" for em in late),
+        "bermaganlar": "\n".join(f"• {mention(em.emp)} ({role_title(em.emp)})" for em in missed),
+        "bonus_soni": str(len(done)), "bonus_summa": _num(len(done) * led.bonus),
+        "jarima_soni": str(len(missed)), "jarima_summa": _num(len(missed) * led.fine),
+    }
+    template = SUMMARY_TEMPLATE.replace("20.000 so'm", money(led.fine))
+    blocks = [blk for blk in template.split("\n\n")
+              if not any(f"{{{k}}}" in blk and not vals[k] for k in SUMMARY_LISTS)]
+    return fill("\n\n".join(blocks), vals)
 
 
 # --- shaxsiy xabarlar ---

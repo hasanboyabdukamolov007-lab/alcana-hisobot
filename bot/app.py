@@ -294,7 +294,7 @@ async def preview(update: Update, ctx: ContextTypes.DEFAULT_TYPE):
     emp = db(ctx).employee_by_tg(update.effective_user.id)
     p = percent(st["role"], st["answers"])
     st["percent"] = p
-    body = texts.report_body(emp, st["answers"])
+    body = texts.report_text(emp, date.fromisoformat(st["day"]), st["answers"])
     min_p = cfg(ctx).min_percent
     if p < min_p:
         missing = [q.text for q in questions_for(st["role"]) if not is_answered(st["answers"].get(q.key))]
@@ -509,8 +509,7 @@ async def view_report(update: Update, ctx: ContextTypes.DEFAULT_TYPE):
     rep = db(ctx).report(emp.id, d)
     if not rep:
         return await update.message.reply_text(f"{emp.full_name}: {d:%d.%m.%Y} — hisobot yo'q.")
-    head = f"<b>{escape(emp.full_name)}</b> · {texts.role_title(emp)}\n{fmt_day(d)}, {rep.submitted_at:%H:%M}\n\n"
-    await update.message.reply_html(head + texts.report_body(emp, rep.answers) + "\n\n" + texts.footer(rep.percent, rep.late, led(ctx)))
+    await update.message.reply_html(f"🕘 {rep.submitted_at:%H:%M} da topshirilgan\n\n" + texts.group_post(emp, d, rep.answers, rep.percent, rep.late, led(ctx)))
 
 
 @admin_only

@@ -67,7 +67,7 @@ Bot kunlik yozuvlarni 1C HTTP-servisiga yuboradi, oy oxirida 1C da ulardan oylik
 
 ## Fayllar
 
-- `bot/templates.py` — lavozimlar va savollar (shablonni o'zgartirish — shu yerda)
+- `bot/shablonlar.json` — tasdiqlangan savollar va guruh shablonlari (o'zgartirish — shu yerda, keyin botni qayta ishga tushirish)
 - `bot/texts.py` — bot yozadigan barcha matnlar
 - `bot/logic.py` — bonus/jarima hisobi
 - `excel/Alcana_bonus_jarima_jadvali.xlsx` — qo'lda to'ldiriladigan bo'sh jadval (botsiz ishlatish uchun)

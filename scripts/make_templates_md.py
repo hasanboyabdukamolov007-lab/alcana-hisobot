@@ -4,7 +4,7 @@ from pathlib import Path
 
 ROOT = Path(__file__).resolve().parent.parent
 sys.path.insert(0, str(ROOT))
-from bot.templates import DEVELOPMENT, ROLES  # noqa: E402
+from bot.templates import ROLES, SUMMARY_TEMPLATE  # noqa: E402
 
 out = ["# Kunlik hisobot shablonlari", "",
        "Bot savollarni shu tartibda beradi. Bot ishlamay qolsa — shablonni nusxa olib, to'ldirib, guruhga tashlanadi.",
@@ -13,6 +13,7 @@ out = ["# Kunlik hisobot shablonlari", "",
 for i, r in enumerate(ROLES.values(), 1):
     out += [f"## {i}. {r.title} ({r.dept})", "", "```", f"📝 KUNLIK HISOBOT — {r.title}", "Sana: __.__.____", "F.I.Sh.: ", ""]
     out += [f"▪️ {q.text.rstrip('?')}: " for q in r.questions]
-    out += [""] + [f"{q.short}: " for q in DEVELOPMENT] + ["```", ""]
+    out += ["```", "", "Guruhga tushadigan ko'rinish:", "", "```", r.post, "```", ""]
+out += ["## Kunlik xulosa (22:10)", "", "```", SUMMARY_TEMPLATE, "```", ""]
 (ROOT / "shablonlar" / "Shablonlar.md").write_text("\n".join(out), encoding="utf-8")
 print("ok")

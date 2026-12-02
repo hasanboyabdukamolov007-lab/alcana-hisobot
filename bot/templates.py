@@ -6,10 +6,13 @@ Har bir savol: (kalit, savol matni, turi). Turi:
   "matn"  — erkin matn ("yo'q" ham to'g'ri javob)
 
 Foiz = javob berilgan savollar / jami savollar. O'tkazib yuborilgan savol foizni tushiradi.
-Shablonni o'zgartirish uchun shu faylni tahrirlang — bot va guruhdagi post o'zi moslashadi.
+Savollar va guruh shablonlari — bot/shablonlar.json (admin tasdiqlagan variant).
+O'zgartirish: shu JSON faylda, keyin botni qayta ishga tushirish.
 """
+import json
 import re
 from dataclasses import dataclass
+from pathlib import Path
 
 
 @dataclass(frozen=True)
@@ -30,69 +33,29 @@ class Role:
     title: str
     dept: str  # "ofis" | "sex"
     questions: tuple[Q, ...]
+    emoji: str = ""
+    post: str = ""  # guruhga tushadigan shablon: {kalit} o'rniga javob, {sana}, {fish}, {natija}
 
 
-DEVELOPMENT = (
-    Q("rivoj_manba", "📚 Shaxsiy rivojlanish: bugun nima o'qidingiz / ko'rdingiz? (kitob, kurs, video — nomi va qancha)", label="📚 Rivojlanish"),
-    Q("rivoj_xulosa", "💡 Undan nimani o'rgandingiz, ishda qanday qo'llaysiz? (1–2 gap)", label="💡 O'rgangani"),
-)
+SHABLON_FILE = Path(__file__).with_name("shablonlar.json")
 
-ROLES: dict[str, Role] = {
-    r.key: r
-    for r in (
-        Role("nazoratchi", "Nazoratchi", "ofis", (
-            Q("kechikkan", "Kechikkanlar: nechta va kim (necha daqiqa)", "sonli", "Kechikkanlar"),
-            Q("kelmagan", "Kelmaganlar: nechta va kim (sababi)", "sonli", "Kelmaganlar"),
-            Q("buzilish", "Qoida buzilishlari, ogohlantirish va jarimalar: nechta, kim, nima, qancha", "sonli",
-              "Buzilishlar / jarimalar"),
-            Q("namunali", "Namunali ishlagan xodimlar (kim, nima uchun)", label="Namunali ishlaganlar"),
-            Q("hal_qilingan", "Hal qilingan muammolar"),
-            Q("takliflar", "Xodimlardan tushgan takliflar"),
-            Q("intizom", "Tartib-intizom bo'yicha qilingan ishlar"),
-        )),
-        Role("dizayner", "Dizayner", "ofis", (
-            Q("olingan", "Bugun nechta vazifa oldingiz?", "son"),
-            Q("yakunlangan", "Nechtasi yakunlandi?", "son"),
-            Q("yakunlanmagan", "Yakunlanmaganlari: nomi va necha foizda (masalan: Korzinka banner — 70%)"),
-        )),
-        Role("sotuv", "Sotuv menejeri", "ofis", (
-            Q("lid", "Nechta lid tushdi?", "son"),
-            Q("sovuq", "Nechtasi sovuq mijoz?", "son"),
-            Q("issiq", "Nechtasi issiq mijoz?", "son"),
-            Q("sotuv", "Nechtasi sotuvga aylandi?", "son"),
-            Q("avans", "Olingan avans summasi (so'm)", "son"),
-            Q("eski", "Nechta eski mijoz bilan ishladingiz?", "son"),
-        )),
-        Role("ai", "AI xodimi", "ofis", (
-            Q("olingan", "Bugun nechta vazifa oldingiz?", "son"),
-            Q("yakunlangan", "Nechtasi yakunlandi?", "son"),
-            Q("kontent", "Generatsiya qilingan kontent: nima, nechta, qaysi buyurtma uchun (rasm / video / matn / mokap)"),
-            Q("avtomat", "Avtomatlashtirish: qaysi jarayon, nima qilindi (bot, prompt, shablon, skript)"),
-            Q("yordam", "Boshqa bo'limlarga yordam (kimga, nima)"),
-            Q("tejalgan", "Tejalgan vaqt, taxminan (soat)", "son"),
-            Q("muammo", "Muammolar va kerakli resurslar (obuna, kompyuter kuchi, ma'lumot)"),
-        )),
-        Role("sex_boshligi", "Sex boshlig'i", "sex", (
-            Q("olingan", "Nechta buyurtma olindi?", "son"),
-            Q("tayyor", "Nechtasi tayyor?", "son"),
-            Q("jarayonda", "Nechtasi jarayonda?", "son"),
-            Q("kechikayotgan", "Kechikayotgan buyurtmalar va sababi"),
-        )),
-        Role("olchov", "O'lchov oluvchi", "sex", (
-            Q("chiqildi", "Nechta obyektga chiqdingiz?", "son"),
-            Q("olchov", "Nechta o'lchov olindi?", "son"),
-            Q("manzil", "Manzillar va mijozlar (qisqacha: qayer, kim, nima o'lchandi)"),
-            Q("topshirildi", "Nechtasi dizaynerga / sexga topshirildi?", "son"),
-            Q("qoldirilgan", "Qoldirilgan yoki ko'chirilgan o'lchovlar va sababi"),
-        )),
-    )
-}
+
+def _load() -> tuple[dict[str, Role], str]:
+    data = json.loads(SHABLON_FILE.read_text(encoding="utf-8"))
+    roles = {}
+    for r in data["lavozimlar"]:
+        qs = tuple(Q(q["key"], q["text"], q.get("kind", "matn"), q.get("label")) for q in r["questions"])
+        roles[r["key"]] = Role(r["key"], r["title"], r["dept"], qs, r.get("emoji", ""), r["post"])
+    return roles, data["xulosa"]["post"]
+
+
+ROLES, SUMMARY_TEMPLATE = _load()
 
 DEPT_TITLES = {"ofis": "🏢 Ofis", "sex": "🏭 Sex"}
 
 
 def questions_for(role_key: str) -> tuple[Q, ...]:
-    return ROLES[role_key].questions + DEVELOPMENT
+    return ROLES[role_key].questions
 
 
 SKIP_WORDS = {"", "-", "—", "/skip", "o'tkazish"}
@@ -129,6 +92,8 @@ def leading_number(text: str) -> int | None:
     return int(m.group(1)) if m else None
 
 
+NONE_WORDS = {"yo'q", "yoq", "yo`q", "hech kim", "hech narsa", "0"}
+
 HINTS = {"son": "raqam", "sonli": "avval raqam, keyin kim: «2 — Ali 15 daq, Vali 30 daq». Bo'lmasa 0"}
 
 
@@ -136,6 +101,8 @@ def validate(q: Q, text: str) -> str | None:
     """Xato bo'lsa — xodimga ko'rsatiladigan matn."""
     if not is_answered(text):
         return None
+    if text.strip().lower().replace("‘", "'").replace("’", "'").rstrip(".") in NONE_WORDS:
+        return None  # «yo'q» — 0 degani, to'g'ri javob
     if q.kind == "son" and normalize_number(text) is None:
         return "Raqam yozing (masalan: 5). Bo'lmasa — 0."
     if q.kind == "sonli" and leading_number(text) is None:

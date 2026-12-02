@@ -24,7 +24,7 @@ def test_percent_and_numbers():
     ans = full("dizayner")
     assert percent("dizayner", ans) == 100
     ans["yakunlanmagan"] = "-"
-    assert percent("dizayner", ans) == 80
+    assert percent("dizayner", ans) == 86  # 7 savoldan 6 tasi
     assert normalize_number("1 500 000 so'm") and normalize_number("0") and normalize_number("12 ta")
     assert normalize_number("besh") is None
     assert all(r.questions for r in ROLES.values())
@@ -95,8 +95,9 @@ def test_app_builds(tmp_path):
 def test_sonli_validation():
     from bot.templates import validate
     qs = {q.key: q for q in questions_for("nazoratchi")}
-    assert len(questions_for("nazoratchi")) == 9
+    assert len(questions_for("nazoratchi")) == 10
     assert validate(qs["kechikkan"], "2 — Ali 15 daq") is None
     assert validate(qs["kechikkan"], "0") is None
     assert validate(qs["kechikkan"], "Ali kechikdi") is not None
+    assert validate(qs["buzilish"], "yo'q") is None
     assert validate(qs["namunali"], "Ali") is None

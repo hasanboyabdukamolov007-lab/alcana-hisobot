@@ -2,11 +2,13 @@
 
 Har bir savol: (kalit, savol matni, turi). Turi:
   "son"   — faqat raqam (0 ham to'g'ri javob)
+  "sonli" — avval raqam, keyin izoh: "2 — Ali 15 daq, Vali 30 daq" (bo'lmasa 0)
   "matn"  — erkin matn ("yo'q" ham to'g'ri javob)
 
 Foiz = javob berilgan savollar / jami savollar. O'tkazib yuborilgan savol foizni tushiradi.
 Shablonni o'zgartirish uchun shu faylni tahrirlang — bot va guruhdagi post o'zi moslashadi.
 """
+import re
 from dataclasses import dataclass
 
 
@@ -14,7 +16,7 @@ from dataclasses import dataclass
 class Q:
     key: str
     text: str
-    kind: str = "matn"  # "son" | "matn"
+    kind: str = "matn"  # "son" | "sonli" | "matn"
     label: str | None = None  # guruhdagi postda qisqa nom
 
     @property
@@ -39,11 +41,11 @@ ROLES: dict[str, Role] = {
     r.key: r
     for r in (
         Role("nazoratchi", "Nazoratchi", "ofis", (
-            Q("kechikkan", "Kechikkan xodimlar (kim, necha daqiqa)"),
-            Q("kelmagan", "Kelmagan xodimlar (kim, sababi)"),
-            Q("buzilish", "Qoida buzilishlari (kim, nima)"),
-            Q("ogohlantirish", "Berilgan ogohlantirish va jarimalar (kimga, qancha)"),
-            Q("namunali", "Namunali ishlagan xodimlar (kim, nima uchun)"),
+            Q("kechikkan", "Kechikkanlar: nechta va kim (necha daqiqa)", "sonli", "Kechikkanlar"),
+            Q("kelmagan", "Kelmaganlar: nechta va kim (sababi)", "sonli", "Kelmaganlar"),
+            Q("buzilish", "Qoida buzilishlari, ogohlantirish va jarimalar: nechta, kim, nima, qancha", "sonli",
+              "Buzilishlar / jarimalar"),
+            Q("namunali", "Namunali ishlagan xodimlar (kim, nima uchun)", label="Namunali ishlaganlar"),
             Q("hal_qilingan", "Hal qilingan muammolar"),
             Q("takliflar", "Xodimlardan tushgan takliflar"),
             Q("intizom", "Tartib-intizom bo'yicha qilingan ishlar"),
@@ -120,3 +122,22 @@ def normalize_number(text: str) -> str | None:
     except ValueError:
         return None
     return text.strip()
+
+
+def leading_number(text: str) -> int | None:
+    m = re.match(r"\s*(\d+)", text)
+    return int(m.group(1)) if m else None
+
+
+HINTS = {"son": "raqam", "sonli": "avval raqam, keyin kim: «2 — Ali 15 daq, Vali 30 daq». Bo'lmasa 0"}
+
+
+def validate(q: Q, text: str) -> str | None:
+    """Xato bo'lsa — xodimga ko'rsatiladigan matn."""
+    if not is_answered(text):
+        return None
+    if q.kind == "son" and normalize_number(text) is None:
+        return "Raqam yozing (masalan: 5). Bo'lmasa — 0."
+    if q.kind == "sonli" and leading_number(text) is None:
+        return "Avval raqam yozing, keyin kimligini: «2 — Ali 15 daq, Vali 30 daq». Hech kim bo'lmasa — 0."
+    return None

@@ -19,7 +19,7 @@ from . import config, onec, texts
 from .db import DB, Employee
 from .export import month_workbook
 from .logic import BONUS, JARIMA, KECH, KUTILMOQDA, SABABLI, TOPSHIRDI, Ledger, fmt_day, money
-from .templates import ROLES, is_answered, normalize_number, percent, questions_for
+from .templates import HINTS, ROLES, is_answered, percent, questions_for, validate
 
 log = logging.getLogger("alcana")
 
@@ -220,7 +220,7 @@ async def ask(update: Update, ctx: ContextTypes.DEFAULT_TYPE):
     st = ctx.user_data["r"]
     qs = questions_for(st["role"])
     qn = qs[st["idx"]]
-    hint = " <i>(raqam)</i>" if qn.kind == "son" else ""
+    hint = f" <i>({HINTS[qn.kind]})</i>" if qn.kind in HINTS else ""
     await send(ctx, update.effective_chat.id, f"<b>{st['idx'] + 1}/{len(qs)}.</b> {escape(qn.text)}{hint}", reply_markup=q_markup())
 
 
@@ -272,8 +272,9 @@ async def answer(update: Update, ctx: ContextTypes.DEFAULT_TYPE):
     qs = questions_for(st["role"])
     qn = qs[st["idx"]]
     text = update.message.text.strip()
-    if qn.kind == "son" and is_answered(text) and normalize_number(text) is None:
-        await update.message.reply_text("Raqam yozing (masalan: 5). Bo'lmasa — 0.")
+    err = validate(qn, text)
+    if err:
+        await update.message.reply_text(err)
         return ANSWER
     st["answers"][qn.key] = text
     return await next_q(update, ctx)

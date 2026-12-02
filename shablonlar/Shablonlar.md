@@ -12,10 +12,9 @@ Hisobotni faqat shu lavozimlar topshiradi. Savollarni o'zgartirish: `bot/templat
 Sana: __.__.____
 F.I.Sh.: 
 
-▪️ Kechikkan xodimlar (kim, necha daqiqa): 
-▪️ Kelmagan xodimlar (kim, sababi): 
-▪️ Qoida buzilishlari (kim, nima): 
-▪️ Berilgan ogohlantirish va jarimalar (kimga, qancha): 
+▪️ Kechikkanlar: nechta va kim (necha daqiqa): 
+▪️ Kelmaganlar: nechta va kim (sababi): 
+▪️ Qoida buzilishlari, ogohlantirish va jarimalar: nechta, kim, nima, qancha: 
 ▪️ Namunali ishlagan xodimlar (kim, nima uchun): 
 ▪️ Hal qilingan muammolar: 
 ▪️ Xodimlardan tushgan takliflar: 

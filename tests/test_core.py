@@ -90,3 +90,13 @@ def test_app_builds(tmp_path):
     assert a.handlers
     assert app.parse_day("03.12", date(2026, 12, 1)) == date(2026, 12, 3)
     assert app.parse_day("2026-12-03", date(2026, 1, 1)) == date(2026, 12, 3)
+
+
+def test_sonli_validation():
+    from bot.templates import validate
+    qs = {q.key: q for q in questions_for("nazoratchi")}
+    assert len(questions_for("nazoratchi")) == 9
+    assert validate(qs["kechikkan"], "2 — Ali 15 daq") is None
+    assert validate(qs["kechikkan"], "0") is None
+    assert validate(qs["kechikkan"], "Ali kechikdi") is not None
+    assert validate(qs["namunali"], "Ali") is None

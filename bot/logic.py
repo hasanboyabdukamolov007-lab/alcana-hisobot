@@ -45,7 +45,8 @@ class EmpMonth:
 
     @property
     def bonus_days(self) -> int:
-        return len(self.dates(BONUS)) + len(self.dates(KECH))
+        # TOPSHIRDI — bugun o'z vaqtida, yetarli foiz bilan topshirilgan: bonus aniq, faqat kun hali yopilmagan
+        return len(self.dates(BONUS)) + len(self.dates(KECH)) + len(self.dates(TOPSHIRDI))
 
     @property
     def fine_days(self) -> int:

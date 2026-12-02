@@ -120,3 +120,13 @@ def test_weekly_off():
     assert date(2026, 11, 30) not in days or True   # oy tashqarisi
     db.set_override(date(2026, 12, 10), "ish", None)
     assert led.due(db.employee(a.id), date(2026, 12, 10))  # payshanba, lekin /ishkuni
+
+
+def test_today_bonus_counts_before_close():
+    db, led = setup()
+    a = db.add_employee(1, "Karimov Jasur", None, "ai", "ofis", date(2026, 12, 2))
+    db.save_report(a.id, date(2026, 12, 2), full("ai"), 100, datetime(2026, 12, 2, 20, 52, tzinfo=TZ), False)
+    em = led.month(2026, 12, datetime(2026, 12, 2, 20, 56, tzinfo=TZ))[0]
+    assert em.days[date(2026, 12, 2)] == TOPSHIRDI
+    assert led.sums(em) == (10000, 0, 10000)
+    assert "1 kun bonus (+10.000 so'm)" in texts.month_line(em, led)

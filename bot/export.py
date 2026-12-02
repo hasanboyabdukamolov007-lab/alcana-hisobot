@@ -17,6 +17,8 @@ def month_workbook(db: DB, led: Ledger, year: int, month: int, now: datetime) ->
     asof = min(end, now.date() if now.time() >= led.cutoff else now.date() - timedelta(days=1))
     sheet_rows, details, reports = [], [], []
     for em in rows:
+        # Excel hisob sanasigacha: bugun hali yopilmagan bo'lsa, u kirmaydi (jadval formulalari bilan bir xil)
+        em.days = {d: st for d, st in em.days.items() if d <= asof}
         marks = {d.day: MARK[s] for d, s in em.days.items() if s in MARK and d <= asof}
         # ishga kirishdan oldingi / ketgandan keyingi ish kunlari — jadvalda S (hisobga olinmaydi)
         d = start

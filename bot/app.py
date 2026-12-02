@@ -109,6 +109,7 @@ ADMIN_HELP = """<b>Admin buyruqlari</b>
 /lavozim 5 — 5-xodim lavozimini o'zgartirish
 /bolim 5 sex — bo'limni o'zgartirish (ofis / sex)
 /ochir 5 — xodimni o'chirish (ishdan ketdi)
+/boshlash 5 — xodim hisobini bugundan boshlash (/boshlash 5 01.12 — boshqa kundan)
 
 <b>Ko'rish</b>
 /bugun — bugun kim topshirdi, kim yo'q
@@ -225,7 +226,8 @@ async def reg_decide(update: Update, ctx: ContextTypes.DEFAULT_TYPE):
         await q.edit_message_text(f"🚫 Rad etildi: {escape(p['full_name'])}", parse_mode=ParseMode.HTML)
         return await send(ctx, tg_id, "So'rovingiz rad etildi. Savol bo'lsa, rahbaringizga murojaat qiling.")
     n = now(ctx)
-    start_day = n.date() if n.time() < time(18, 0) else n.date() + timedelta(days=1)
+    # muddatgacha qo'shilsa — bugundan (hali topshirishga ulguradi), keyin — ertadan
+    start_day = n.date() if not led(ctx).is_closed(n.date(), n) else n.date() + timedelta(days=1)
     emp = db(ctx).add_employee(tg_id, p["full_name"], p["username"], role, ROLES[role].dept, start_day)
     db(ctx).drop_pending(tg_id)
     await q.edit_message_text(
@@ -558,6 +560,20 @@ async def role_cb(update: Update, ctx: ContextTypes.DEFAULT_TYPE):
     db(ctx).update_employee(int(emp_id), role=role, dept=ROLES[role].dept)
     emp = db(ctx).employee(int(emp_id))
     await q.edit_message_text(f"✅ {escape(emp.full_name)} — {ROLES[role].title} ({emp.dept})", parse_mode=ParseMode.HTML)
+
+
+@admin_only
+async def set_start(update: Update, ctx: ContextTypes.DEFAULT_TYPE):
+    """/boshlash 5 [sana] — xodim hisobini shu kundan boshlash (sanasiz — bugundan)."""
+    emp = _emp_arg(ctx, ctx.args)
+    n = now(ctx)
+    d = parse_day(ctx.args[1], n.date()) if len(ctx.args or []) > 1 else n.date()
+    if not emp or not d:
+        return await update.message.reply_text("Masalan: /boshlash 5 (bugundan) yoki /boshlash 5 01.12")
+    db(ctx).update_employee(emp.id, start_day=d)
+    await update.message.reply_text(f"✅ {emp.full_name}: hisob {d:%d.%m.%Y} dan.")
+    if emp.tg_id != update.effective_user.id:
+        await send(ctx, emp.tg_id, f"Hisobotingiz {d:%d.%m.%Y} dan hisoblanadi.", reply_markup=EMP_KB)
 
 
 @admin_only
@@ -956,7 +972,7 @@ def build(c: config.Config) -> Application:
                      ("bugun", today_cmd), ("kun", day_cmd), ("korish", view_report), ("natija", emp_month),
                      ("oy", month_cmd), ("dam", holiday), ("ishkuni", holiday), ("kunbekor", holiday),
                      ("sababli", excuse), ("sababsiz", excuse), ("xulosa", summary_now), ("eslat", remind_now),
-                     ("tabel", set_tabel), ("1c", onec_cmd)]:
+                     ("tabel", set_tabel), ("1c", onec_cmd), ("boshlash", set_start)]:
         app.add_handler(CommandHandler(name, fn, filters=private))
     app.add_handler(CommandHandler("yordam", start, filters=private))
 

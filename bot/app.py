@@ -125,6 +125,7 @@ ADMIN_HELP = """<b>Admin buyruqlari</b>
 /sababli 5 03.12 kasal — sababli (na bonus, na jarima)
 /sababli 5 10.12-20.12 ta'til — oraliq
 /sababsiz 5 03.12 — sababli belgini olib tashlash
+/haftalik 5 du,pa o'qish — har dushanba va payshanba istisno (du-pa — oraliq; /haftalik 5 yo'q — bekor)
 
 <b>Qo'lda</b>
 /xulosa — bugungi xulosani guruhga hozir tashlash
@@ -269,7 +270,10 @@ async def report_start(update: Update, ctx: ContextTypes.DEFAULT_TYPE):
         await update.message.reply_text(f"Hisobot {emp.start_day:%d.%m.%Y} dan boshlanadi. Bugun topshirish shart emas.")
         return ConversationHandler.END
     if not L.due(emp, day):
-        await update.message.reply_text("Bugun dam olish kuni — hisobot talab qilinmaydi. Yaxshi dam oling!")
+        if n.date().weekday() in emp.off_weekdays:
+            await update.message.reply_text("Bugun siz uchun hisobot talab qilinmaydi (haftalik istisno).")
+        else:
+            await update.message.reply_text("Bugun dam olish kuni — hisobot talab qilinmaydi. Yaxshi dam oling!")
         return ConversationHandler.END
     if L.is_closed(day, n):
         await update.message.reply_text(
@@ -526,6 +530,7 @@ async def list_emps(update: Update, ctx: ContextTypes.DEFAULT_TYPE):
         if part:
             lines.append(f"\n<b>{texts.DEPT_TITLES[dept]}</b>")
             lines += [f"#{e.id} {escape(e.full_name)} — {texts.role_title(e)}" + (f" · tabel {escape(e.tabel)}" if e.tabel else " · <i>tabel yo'q</i>")
+                      + (f" · har hafta istisno: {weekdays_text(e.off_weekdays)}" if e.off_weekdays else "")
                       for e in part]
     await update.message.reply_html("\n".join(lines))
 
@@ -575,6 +580,60 @@ async def set_start(update: Update, ctx: ContextTypes.DEFAULT_TYPE):
     await update.message.reply_text(f"✅ {emp.full_name}: hisob {d:%d.%m.%Y} dan.")
     if emp.tg_id != update.effective_user.id:
         await send(ctx, emp.tg_id, f"Hisobotingiz {d:%d.%m.%Y} dan hisoblanadi.", reply_markup=EMP_KB)
+
+
+WD_SHORT = ["du", "se", "ch", "pa", "ju", "sh", "ya"]
+
+
+def weekdays_text(days) -> str:
+    from .logic import WEEKDAYS
+    return ", ".join(WEEKDAYS[d] for d in sorted(days))
+
+
+def parse_weekdays(text: str) -> frozenset[int] | None:
+    """'du,pa' -> {0,3}; 'du-pa' -> {0,1,2,3}; 'dushanba,payshanba' ham bo'ladi."""
+    def one(tok: str) -> int | None:
+        tok = tok.strip().lower()[:2]
+        return WD_SHORT.index(tok) if tok in WD_SHORT else None
+    out = set()
+    for part in text.split(","):
+        if "-" in part:
+            a, b = (one(x) for x in part.split("-", 1))
+            if a is None or b is None or b < a:
+                return None
+            out.update(range(a, b + 1))
+        else:
+            d = one(part)
+            if d is None:
+                return None
+            out.add(d)
+    return frozenset(out) if out else None
+
+
+@admin_only
+async def weekly_off(update: Update, ctx: ContextTypes.DEFAULT_TYPE):
+    """/haftalik 5 du,pa [izoh] — har hafta shu kunlari xodimdan hisobot talab qilinmaydi."""
+    emp = _emp_arg(ctx, ctx.args)
+    if not emp or len(ctx.args) < 2:
+        return await update.message.reply_text(
+            "Masalan:\n/haftalik 5 du,pa o'qishda — har dushanba va payshanba\n"
+            "/haftalik 5 du-pa — dushanbadan payshanbagacha\n/haftalik 5 yo'q — bekor qilish")
+    if ctx.args[1].lower().replace("'", "").replace("‘", "") in ("yoq", "bekor", "-"):
+        db(ctx).update_employee(emp.id, off_weekdays=None, off_note=None, off_since=None)
+        await update.message.reply_text(f"✅ {emp.full_name}: haftalik istisno olib tashlandi.")
+        return await send(ctx, emp.tg_id, "Haftalik istisno olib tashlandi: endi har ish kuni hisobot topshirasiz.")
+    days = parse_weekdays(ctx.args[1])
+    if not days:
+        return await update.message.reply_text("Kunlar noto'g'ri. Yozilishi: du, se, ch, pa, ju, sh. Masalan: du,pa yoki du-pa")
+    note = " ".join(ctx.args[2:]) or None
+    since = now(ctx).date()
+    db(ctx).update_employee(emp.id, off_weekdays=",".join(str(d) for d in sorted(days)), off_note=note, off_since=since)
+    txt = weekdays_text(days)
+    await update.message.reply_text(
+        f"✅ {emp.full_name}: har hafta {txt} kunlari hisobot talab qilinmaydi — na bonus, na jarima."
+        + (f"\nSabab: {note}" if note else "")
+        + f"\n{since:%d.%m.%Y} dan amal qiladi. O'tgan kunlar uchun: /sababli {emp.id} sana")
+    await send(ctx, emp.tg_id, f"ℹ️ Har hafta {txt} kunlari sizdan hisobot talab qilinmaydi." + (f" ({escape(note)})" if note else ""))
 
 
 @admin_only
@@ -973,7 +1032,7 @@ def build(c: config.Config) -> Application:
                      ("bugun", today_cmd), ("kun", day_cmd), ("korish", view_report), ("natija", emp_month),
                      ("oy", month_cmd), ("dam", holiday), ("ishkuni", holiday), ("kunbekor", holiday),
                      ("sababli", excuse), ("sababsiz", excuse), ("xulosa", summary_now), ("eslat", remind_now),
-                     ("tabel", set_tabel), ("1c", onec_cmd), ("boshlash", set_start)]:
+                     ("tabel", set_tabel), ("1c", onec_cmd), ("boshlash", set_start), ("haftalik", weekly_off)]:
         app.add_handler(CommandHandler(name, fn, filters=private))
     app.add_handler(CommandHandler("yordam", start, filters=private))
 

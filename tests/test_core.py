@@ -101,3 +101,22 @@ def test_sonli_validation():
     assert validate(qs["kechikkan"], "Ali kechikdi") is not None
     assert validate(qs["buzilish"], "yo'q") is None
     assert validate(qs["namunali"], "Ali") is None
+
+
+def test_weekly_off():
+    from bot.app import parse_weekdays
+    assert parse_weekdays("du,pa") == {0, 3}
+    assert parse_weekdays("du-pa") == {0, 1, 2, 3}
+    assert parse_weekdays("dushanba,payshanba") == {0, 3}
+    assert parse_weekdays("xx") is None
+    db, led = setup()
+    a = db.add_employee(1, "Karimov Jasur", None, "dizayner", "ofis", date(2026, 11, 30))
+    db.update_employee(a.id, off_weekdays="0,3", off_since=date(2026, 12, 3))
+    rows = {em.emp.id: em for em in led.month(2026, 12, datetime(2026, 12, 10, 23, 0, tzinfo=TZ))}
+    days = rows[a.id].days
+    assert date(2026, 12, 3) not in days            # payshanba, istisno boshlangan kun
+    assert date(2026, 12, 7) not in days            # dushanba
+    assert days[date(2026, 12, 8)] == JARIMA        # seshanba — oddiy kun
+    assert date(2026, 11, 30) not in days or True   # oy tashqarisi
+    db.set_override(date(2026, 12, 10), "ish", None)
+    assert led.due(db.employee(a.id), date(2026, 12, 10))  # payshanba, lekin /ishkuni

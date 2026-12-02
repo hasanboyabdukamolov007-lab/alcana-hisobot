@@ -89,6 +89,10 @@ class Ledger:
             return False
         if emp.role not in ROLES:  # hisobot topshirmaydigan lavozim
             return False
+        if d.weekday() in emp.off_weekdays and (emp.off_since is None or d >= emp.off_since):  # /haftalik
+            ov = (overrides if overrides is not None else self.db.overrides()).get(d)
+            if not (ov and ov[0] == "ish"):  # /ishkuni bilan belgilangan kun baribir talab qilinadi
+                return False
         return self.is_workday(d, overrides)
 
     def deadline_at(self, d: date, tz) -> datetime:

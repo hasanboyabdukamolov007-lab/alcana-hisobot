@@ -34,6 +34,7 @@ Hamma hisobot guruhda + bot ichida:
 - `/xodimlar`, `/lavozim 5`, `/bolim 5 sex`, `/ochir 5`
 - `/dam 01.01 Yangi yil`, `/ishkuni 07.12`, `/kunbekor 01.01`
 - `/sababli 5 10.12-20.12 ta'til`, `/sababsiz 5 12.12`
+- `/haftalik 5 du,pa o'qish` — har dushanba va payshanba istisno (`du-pa` — oraliq, `/haftalik 5 yo'q` — bekor)
 - `/tabel 5 00012` — 1C tabel raqami, `/1c` — 1C holati va hozir yuborish
 - `/xulosa` — xulosani hozir guruhga tashlash, `/eslat` — hozir eslatish
 

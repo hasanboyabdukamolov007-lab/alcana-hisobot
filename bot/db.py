@@ -69,6 +69,9 @@ class Employee:
     end_day: date | None
     active: bool
     tabel: str | None = None
+    off_weekdays: frozenset[int] = frozenset()  # har hafta hisobot talab qilinmaydigan kunlar (0=du)
+    off_note: str | None = None
+    off_since: date | None = None  # istisno shu kundan amal qiladi
 
 
 @dataclass
@@ -89,6 +92,8 @@ def _emp(r) -> Employee:
         date.fromisoformat(r["start_day"]),
         date.fromisoformat(r["end_day"]) if r["end_day"] else None,
         bool(r["active"]), r["tabel"],
+        frozenset(int(x) for x in (r["off_weekdays"] or "").split(",") if x), r["off_note"],
+        date.fromisoformat(r["off_since"]) if r["off_since"] else None,
     )
 
 
@@ -108,6 +113,11 @@ class DB:
         cols = {r["name"] for r in self.conn.execute("PRAGMA table_info(employees)")}
         if "tabel" not in cols:
             self.conn.execute("ALTER TABLE employees ADD COLUMN tabel TEXT")
+        if "off_weekdays" not in cols:
+            self.conn.execute("ALTER TABLE employees ADD COLUMN off_weekdays TEXT")
+            self.conn.execute("ALTER TABLE employees ADD COLUMN off_note TEXT")
+        if "off_since" not in {r["name"] for r in self.conn.execute("PRAGMA table_info(employees)")}:
+            self.conn.execute("ALTER TABLE employees ADD COLUMN off_since TEXT")
         self.conn.commit()
 
     def _x(self, sql: str, args=()) -> sqlite3.Cursor:
@@ -175,7 +185,7 @@ class DB:
         return [_emp(r) for r in self.conn.execute(sql)]
 
     def update_employee(self, emp_id: int, **fields) -> None:
-        allowed = {"full_name", "username", "role", "dept", "start_day", "end_day", "active", "tabel"}
+        allowed = {"full_name", "username", "role", "dept", "start_day", "end_day", "active", "tabel", "off_weekdays", "off_note", "off_since"}
         sets = []
         args = []
         for k, v in fields.items():

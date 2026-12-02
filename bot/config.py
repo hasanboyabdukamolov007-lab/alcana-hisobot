@@ -32,6 +32,7 @@ class Config:
     fine: int
     min_percent: int
     deadline: time
+    cutoff: time  # shu vaqtgacha ogohlantirish bilan qabul qilinadi
     summary_time: time
     reminder_times: tuple[time, ...] = field(default_factory=tuple)
     # Ish kunlari: 0=dushanba ... 6=yakshanba
@@ -57,9 +58,10 @@ def load() -> Config:
         fine=int(os.environ.get("JARIMA", "20000")),
         min_percent=int(os.environ.get("MIN_FOIZ", "60")),
         deadline=_time(os.environ.get("MUDDAT", "22:00")),
-        summary_time=_time(os.environ.get("XULOSA_VAQTI", "23:00")),
+        cutoff=_time(os.environ.get("QABUL_OXIRI", "22:10")),
+        summary_time=_time(os.environ.get("XULOSA_VAQTI", "22:10")),
         reminder_times=tuple(
-            _time(t) for t in os.environ.get("ESLATMA_VAQTLARI", "18:00,20:00,21:00,21:40").split(",") if t.strip()
+            _time(t) for t in os.environ.get("ESLATMA_VAQTLARI", "18:00,20:00,21:00,21:40,22:00").split(",") if t.strip()
         ),
         work_weekdays=frozenset(
             int(x) for x in os.environ.get("ISH_KUNLARI", "0,1,2,3,4,5").split(",") if x.strip()

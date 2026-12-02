@@ -68,7 +68,7 @@ def build(year: int, month: int, rows: list[Row], bonus: int, fine: int, *,
             c.number_format = MONEY
         if i == 6:
             c.number_format = "DD.MM.YYYY"
-    ws["E2"] = "✓ yoki + — topshirdi     S — sababli (ta'til, kasal, hali ishga kirmagan)     K — 22:00 dan keyin topshirdi (jarima)     bo'sh — topshirmadi (jarima)"
+    ws["E2"] = "✓ yoki + — topshirdi     S — sababli (ta'til, kasal, hali ishga kirmagan)     bo'sh — topshirmadi (jarima)"
     ws["E3"] = "Yakshanba, bayram kunlari va hisob sanasidan keyingi kunlar hisobga olinmaydi (kulrang). Bayram va qo'shimcha ish kunlari — «Kunlar» varag'ida."
     ws["E4"] = "Sariq kataklarni o'zgartiring: yil, oy, summa. Qolgani o'zi hisoblanadi."
     for ref in ("E2", "E3", "E4"):
@@ -177,15 +177,14 @@ def build(year: int, month: int, rows: list[Row], bonus: int, fine: int, *,
     ws.conditional_formatting.add(area, FormulaRule(formula=[f"{D1}${FLAG_ROW}=0"], fill=GREY, stopIfTrue=True))
     ws.conditional_formatting.add(area, FormulaRule(formula=[f'OR({tl}="✓",{tl}="+")'], fill=GREEN, stopIfTrue=True))
     ws.conditional_formatting.add(area, FormulaRule(formula=[f'{tl}="S"'], fill=YELLOW, stopIfTrue=True))
-    ws.conditional_formatting.add(area, FormulaRule(formula=[f'{tl}="K"'], fill=ORANGE, stopIfTrue=True))
     ws.conditional_formatting.add(area, FormulaRule(formula=[f'AND($B{FIRST_ROW}<>"",{tl}="")'], fill=RED, stopIfTrue=True))
     hdr = f"{D1}{HEAD_ROW}:{D31}{WD_ROW}"
     ws.conditional_formatting.add(hdr, FormulaRule(formula=[f'{D1}${FLAG_ROW}=0'], font=Font(name=FONT, color="A6A6A6")))
     jami = f"{L(C_JAMI)}{FIRST_ROW}:{L(C_JAMI)}{last_row}"
     ws.conditional_formatting.add(jami, FormulaRule(formula=[f'AND(ISNUMBER({L(C_JAMI)}{FIRST_ROW}),{L(C_JAMI)}{FIRST_ROW}<0)'], font=Font(name=FONT, bold=True, color="C00000")))
 
-    dv = DataValidation(type="list", formula1='"✓,+,S,K"', allow_blank=True, showErrorMessage=True,
-                        errorTitle="Noto'g'ri belgi", error="Faqat ✓, +, S, K yoki bo'sh.")
+    dv = DataValidation(type="list", formula1='"✓,+,S"', allow_blank=True, showErrorMessage=True,
+                        errorTitle="Noto'g'ri belgi", error="Faqat ✓, +, S yoki bo'sh.")
     dv.add(area)
     ws.add_data_validation(dv)
     rv = DataValidation(type="list", formula1='"ofis,sex"', allow_blank=True)
@@ -232,7 +231,7 @@ def build(year: int, month: int, rows: list[Row], bonus: int, fine: int, *,
     if details is not None:
         b = wb.create_sheet("Batafsil")
         head = ["F.I.Sh.", "Lavozim", "Bo'lim", "Hisobga olingan kun", "Topshirdi (bonus)", "Topshirmadi",
-                "shundan kech", "Sababli", "O'rtacha foiz", "Bonus", "Jarima", "Jami", "Izoh"]
+                "Kechikib (ogohl.)", "Sababli", "O'rtacha foiz", "Bonus", "Jarima", "Jami", "Izoh"]
         b.append(head)
         for row in details:
             b.append(row)

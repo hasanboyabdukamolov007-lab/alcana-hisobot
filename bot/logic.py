@@ -10,7 +10,7 @@ from .db import DB, Employee, Report
 
 BONUS = "bonus"        # 22:00 gacha, yetarli foiz bilan topshirdi
 JARIMA = "jarima"      # topshirmadi
-KECH = "kech"          # 22:00 dan keyin topshirdi — jarima
+KECH = "kech"          # 22:00–22:10 oralig'ida topshirdi — ogohlantirish, bonus beriladi
 SABABLI = "sababli"    # admin sababli deb belgilagan — na bonus, na jarima
 KUTILMOQDA = "kutilmoqda"  # bugun, muddat hali o'tmagan, topshirmagan
 TOPSHIRDI = "topshirdi"    # bugun, muddat o'tmagan, topshirgan (bonus bo'ladi)
@@ -44,11 +44,11 @@ class EmpMonth:
 
     @property
     def bonus_days(self) -> int:
-        return len(self.dates(BONUS))
+        return len(self.dates(BONUS)) + len(self.dates(KECH))
 
     @property
     def fine_days(self) -> int:
-        return len(self.dates(JARIMA)) + len(self.dates(KECH))
+        return len(self.dates(JARIMA))
 
     @property
     def counted_days(self) -> int:
@@ -62,10 +62,11 @@ class EmpMonth:
 
 class Ledger:
     def __init__(self, db: DB, work_weekdays: frozenset[int], deadline: time, min_percent: int,
-                 bonus: int, fine: int):
+                 bonus: int, fine: int, cutoff: time | None = None):
         self.db = db
         self.work_weekdays = work_weekdays
         self.deadline = deadline
+        self.cutoff = cutoff or deadline
         self.min_percent = min_percent
         self.bonus = bonus
         self.fine = fine
@@ -79,7 +80,7 @@ class Ledger:
 
     def is_closed(self, d: date, now: datetime) -> bool:
         today = now.date()
-        return d < today or (d == today and now.time() >= self.deadline)
+        return d < today or (d == today and now.time() >= self.cutoff)
 
     def due(self, emp: Employee, d: date, overrides=None) -> bool:
         """Shu kuni xodimdan hisobot talab qilinadimi."""
@@ -90,20 +91,21 @@ class Ledger:
     def deadline_at(self, d: date, tz) -> datetime:
         return datetime.combine(d, self.deadline, tzinfo=tz)
 
+    def cutoff_at(self, d: date, tz) -> datetime:
+        return datetime.combine(d, self.cutoff, tzinfo=tz)
+
     # --- holat ---
     def status(self, emp: Employee, d: date, now: datetime, report: Report | None,
                excused: bool, overrides=None) -> str | None:
         if not self.due(emp, d, overrides):
             return None
-        good = report is not None and not report.late and report.percent >= self.min_percent
+        good = report is not None and report.percent >= self.min_percent
         if excused and not good:
             return SABABLI
         if not self.is_closed(d, now):
             return TOPSHIRDI if good else KUTILMOQDA
         if good:
-            return BONUS
-        if report is not None and report.late:
-            return KECH
+            return KECH if report.late else BONUS
         return JARIMA
 
     def period(self, start: date, end: date, now: datetime, employees: list[Employee] | None = None) -> list[EmpMonth]:
@@ -145,7 +147,7 @@ class Ledger:
         n = 0
         for d in sorted(em[0].days, reverse=True):
             st = em[0].days[d]
-            if st in (BONUS, TOPSHIRDI):
+            if st in (BONUS, KECH, TOPSHIRDI):
                 n += 1
             elif st in (SABABLI, KUTILMOQDA):
                 continue

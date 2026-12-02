@@ -127,16 +127,16 @@ ADMIN_HELP = """<b>Admin buyruqlari</b>
 /eslat — topshirmaganlarga hozir eslatma"""
 
 EMP_HELP = """<b>Qanday ishlaydi</b>
-• Har ish kuni (dushanba–shanba) {deadline} gacha «📝 Hisobot topshirish» tugmasini bosing.
+• Har ish kuni (dushanba–shanba) {deadline} gacha «📝 Hisobot topshirish» tugmasini bosing. {cutoff} gacha ogohlantirish bilan qabul qilinadi, keyin — yopiladi.
 • Bot savollarni bittadan beradi. Bo'lmasa — «yo'q» yoki 0 yozing. O'tkazib yuborilgan savol foizni tushiradi.
 • Hisobot o'zi guruhga tushadi.
-• {deadline} gacha topshirsangiz <b>+{bonus}</b>, topshirmasangiz <b>−{fine}</b>.
+• Topshirsangiz <b>+{bonus}</b>, {cutoff} gacha topshirmasangiz <b>−{fine}</b>.
 • Kamida {min}% to'ldirilgan hisobot qabul qilinadi."""
 
 
 def emp_help(ctx) -> str:
     c = cfg(ctx)
-    return EMP_HELP.format(deadline=f"{c.deadline:%H:%M}", bonus=money(c.bonus), fine=money(c.fine), min=c.min_percent)
+    return EMP_HELP.format(deadline=f"{c.deadline:%H:%M}", cutoff=f"{c.cutoff:%H:%M}", bonus=money(c.bonus), fine=money(c.fine), min=c.min_percent)
 
 
 async def start(update: Update, ctx: ContextTypes.DEFAULT_TYPE):
@@ -234,6 +234,10 @@ async def report_start(update: Update, ctx: ContextTypes.DEFAULT_TYPE):
     if not L.due(emp, day):
         await update.message.reply_text("Bugun dam olish kuni — hisobot talab qilinmaydi. Yaxshi dam oling!")
         return ConversationHandler.END
+    if L.is_closed(day, n):
+        await update.message.reply_text(
+            f"Bugungi hisobot qabuli {L.cutoff:%H:%M} da yopildi — {money(L.fine)} jarima. Ertaga {L.deadline:%H:%M} gacha topshiring.")
+        return ConversationHandler.END
     ctx.user_data["r"] = {"day": day.isoformat(), "role": emp.role, "idx": 0, "answers": {}}
     existing = db(ctx).report(emp.id, day)
     if existing:
@@ -244,8 +248,8 @@ async def report_start(update: Update, ctx: ContextTypes.DEFAULT_TYPE):
                                                 InlineKeyboardButton("❌ Kerak emas", callback_data="r:cancel")]]))
         return CONFIRM
     intro = f"Hisobot — {fmt_day(day)}. Savollar: {len(questions_for(emp.role))} ta."
-    if L.is_closed(day, n):
-        intro += f"\n⚠️ {L.deadline:%H:%M} o'tdi — hisobot yoziladi, lekin jarima bekor bo'lmaydi."
+    if n.time() >= L.deadline:
+        intro += f"\n⚠️ Muddat {L.deadline:%H:%M} edi. {L.cutoff:%H:%M} gacha ogohlantirish bilan qabul qilinadi — tezroq to'ldiring."
     intro += "\nBo'lmasa — «yo'q» yoki 0 yozing."
     await update.message.reply_text(intro)
     await ask(update, ctx)
@@ -325,6 +329,10 @@ async def submit(update: Update, ctx: ContextTypes.DEFAULT_TYPE):
     day = date.fromisoformat(st["day"])
     n = now(ctx)
     L = led(ctx)
+    if n >= L.cutoff_at(day, cfg(ctx).tz):
+        await send(ctx, update.effective_chat.id,
+                   f"❌ Kech: qabul {L.cutoff:%H:%M} da yopildi, hisobot yuborilmadi — {money(L.fine)} jarima.", reply_markup=EMP_KB)
+        return ConversationHandler.END
     late = n >= L.deadline_at(day, cfg(ctx).tz)
     old = db(ctx).report(emp.id, day)
     if old and not old.late and late:
@@ -346,7 +354,8 @@ async def submit(update: Update, ctx: ContextTypes.DEFAULT_TYPE):
         await to_admins(ctx, "⚠️ Guruh ulanmagan — hisobot guruhga tushmadi. Guruhda /guruh yozing.")
     where = "Guruhga yuborildi." if msg_id else "Saqlandi."
     if late:
-        text = f"Hisobot qabul qilindi. {where}\n⚠️ {L.deadline:%H:%M} dan keyin — {money(L.fine)} jarima qoladi. Ertaga o'z vaqtida!"
+        text = (f"✅ Hisobot qabul qilindi ({st['percent']}%). {where}\n+{money(L.bonus)} bonus.\n"
+                f"⚠️ Ogohlantirish: muddat {L.deadline:%H:%M} edi. Ertaga o'z vaqtida!")
     else:
         text = f"✅ Hisobot qabul qilindi ({st['percent']}%). {where}\n+{money(L.bonus)} bonus. Rahmat!"
     await send(ctx, update.effective_chat.id, text, reply_markup=EMP_KB)
@@ -614,6 +623,8 @@ async def send_reminders(ctx, force=False) -> int:
     if L.is_closed(n.date(), n):
         return 0
     left = int((L.deadline_at(n.date(), cfg(ctx).tz) - n).total_seconds() // 60)
+    if left <= 0:
+        left = -1  # muddat o'tdi, ogohlantirish oralig'i
     sent = 0
     for em in _today_rows(ctx, n.date()):
         if em.days.get(n.date()) == KUTILMOQDA and em.emp.active:
@@ -635,12 +646,10 @@ async def close_day(ctx) -> None:
             continue
         mem = month_em(ctx, em.emp)
         mline = texts.month_line(mem, L)
-        if st == BONUS:
-            await send(ctx, em.emp.tg_id, texts.congrats(em.emp, L, L.streak(em.emp, n), mline))
-        elif st == KECH:
-            pass  # kech topshirganda xabar allaqachon berilgan
+        if st in (BONUS, KECH):
+            await send(ctx, em.emp.tg_id, texts.congrats(em.emp, L, L.streak(em.emp, n), mline, late=st == KECH))
         elif st == JARIMA:
-            await send(ctx, em.emp.tg_id, texts.fined(em.emp, L, mline, late=False))
+            await send(ctx, em.emp.tg_id, texts.fined(em.emp, L, mline))
 
 
 async def post_summary(ctx, d: date, force=False) -> bool:
@@ -687,7 +696,7 @@ async def job_catchup(ctx):
     """Bot o'chib-yonsa, o'tkazib yuborilgan 22:00 / 23:00 / oy yakunini bajaradi."""
     n = now(ctx)
     c = cfg(ctx)
-    if n.time() >= c.deadline:
+    if n.time() >= c.cutoff:
         await close_day(ctx)
     if n.time() >= c.summary_time:
         await post_summary(ctx, n.date())
@@ -716,7 +725,7 @@ def build(c: config.Config) -> Application:
     store = DB(c.db_path)
     app = (ApplicationBuilder().token(c.token).defaults(Defaults(parse_mode=ParseMode.HTML, tzinfo=c.tz))
            .post_init(post_init).build())
-    app.bot_data.update(cfg=c, db=store, led=Ledger(store, c.work_weekdays, c.deadline, c.min_percent, c.bonus, c.fine))
+    app.bot_data.update(cfg=c, db=store, led=Ledger(store, c.work_weekdays, c.deadline, c.min_percent, c.bonus, c.fine, c.cutoff))
 
     private = filters.ChatType.PRIVATE
     report_conv = ConversationHandler(
@@ -755,8 +764,8 @@ def build(c: config.Config) -> Application:
     jq = app.job_queue
     for t in c.reminder_times:
         jq.run_daily(job_reminders, time(t.hour, t.minute, tzinfo=c.tz), name=f"eslatma {t:%H:%M}")
-    jq.run_daily(job_close, time(c.deadline.hour, c.deadline.minute, 30, tzinfo=c.tz), name="muddat")
-    jq.run_daily(job_summary, time(c.summary_time.hour, c.summary_time.minute, tzinfo=c.tz), name="xulosa")
+    jq.run_daily(job_close, time(c.cutoff.hour, c.cutoff.minute, 5, tzinfo=c.tz), name="qabul yopildi")
+    jq.run_daily(job_summary, time(c.summary_time.hour, c.summary_time.minute, 30, tzinfo=c.tz), name="xulosa")
     jq.run_daily(job_month, time(23, 30, tzinfo=c.tz), name="oy yakuni")
     jq.run_once(job_catchup, 5, name="catchup")
     return app

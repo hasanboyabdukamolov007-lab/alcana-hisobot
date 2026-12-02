@@ -12,7 +12,7 @@ TZ = ZoneInfo("Asia/Tashkent")
 
 def setup():
     db = DB(":memory:")
-    led = Ledger(db, frozenset(range(6)), time(22, 0), 60, 10000, 20000)
+    led = Ledger(db, frozenset(range(6)), time(22, 0), 60, 10000, 20000, time(22, 10))
     return db, led
 
 
@@ -39,7 +39,7 @@ def test_statuses_and_month():
     on = lambda d, h, m: datetime(2026, 12, d, h, m, tzinfo=TZ)
     db.save_report(a.id, date(2026, 12, 1), full("dizayner"), 100, on(1, 20, 0), False)
     db.save_report(a.id, date(2026, 12, 2), full("dizayner"), 80, on(2, 21, 0), False)
-    db.save_report(b.id, date(2026, 12, 1), full("pechatnik"), 100, on(1, 22, 15), True)
+    db.save_report(b.id, date(2026, 12, 1), full("pechatnik"), 100, on(1, 22, 5), True)
     db.set_excuse(b.id, date(2026, 12, 2), "kasal")
     db.set_override(date(2026, 12, 3), "dam", "bayram")
     now = on(4, 21, 0)  # payshanba... 4-dekabr juma, muddatdan oldin
@@ -50,8 +50,10 @@ def test_statuses_and_month():
     assert date(2026, 12, 3) not in rows[b.id].days
     assert c.id in rows and rows[c.id].days == {date(2026, 12, 4): KUTILMOQDA}
     assert led.sums(rows[a.id]) == (20000, 0, 20000)
-    assert led.sums(rows[b.id]) == (0, 20000, -20000)
-    later = on(4, 22, 1)
+    assert led.sums(rows[b.id]) == (10000, 0, 10000)  # 22:05 — ogohlantirish, bonus
+    grace = {em.emp.id: em for em in led.month(2026, 12, on(4, 22, 5))}
+    assert grace[a.id].days[date(2026, 12, 4)] == KUTILMOQDA  # 22:10 gacha ochiq
+    later = on(4, 22, 11)
     rows = {em.emp.id: em for em in led.month(2026, 12, later)}
     assert rows[a.id].days[date(2026, 12, 4)] == JARIMA
     assert led.sums(rows[a.id]) == (20000, 20000, 0)
@@ -81,7 +83,7 @@ def test_texts_and_export(tmp_path):
 def test_app_builds(tmp_path):
     from bot import app, config
     c = config.Config(token="123:ABC", admin_ids=frozenset({1}), db_path=str(tmp_path / "a.db"), tz=TZ,
-                      bonus=10000, fine=20000, min_percent=60, deadline=time(22), summary_time=time(23),
+                      bonus=10000, fine=20000, min_percent=60, deadline=time(22), cutoff=time(22, 10), summary_time=time(22, 10),
                       reminder_times=(time(18), time(21, 40)))
     a = app.build(c)
     assert len(a.job_queue.jobs()) == 0 or True

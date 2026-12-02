@@ -7,14 +7,14 @@ from .db import DB
 from .logic import BONUS, JARIMA, KECH, SABABLI, TOPSHIRDI, Ledger, month_bounds
 from .texts import STATUS_LABEL, explain, plain_report, role_title
 
-MARK = {BONUS: "✓", TOPSHIRDI: "✓", SABABLI: "S", KECH: "K"}
+MARK = {BONUS: "✓", TOPSHIRDI: "✓", SABABLI: "S", KECH: "✓"}
 
 
 def month_workbook(db: DB, led: Ledger, year: int, month: int, now: datetime) -> tuple[BytesIO, list]:
     start, end = month_bounds(year, month)
     rows = led.month(year, month, now)
     rows.sort(key=lambda em: (em.emp.dept, em.emp.full_name))
-    asof = min(end, now.date() if now.time() >= led.deadline else now.date() - timedelta(days=1))
+    asof = min(end, now.date() if now.time() >= led.cutoff else now.date() - timedelta(days=1))
     sheet_rows, details, reports = [], [], []
     for em in rows:
         marks = {d.day: MARK[s] for d, s in em.days.items() if s in MARK and d <= asof}

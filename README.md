@@ -1,22 +1,23 @@
 # Alcana Print — kunlik hisobot boti
 
-Xodim botga hisobot topshiradi → bot guruhga tashlaydi → 22:00 da bonus/jarima yozadi → 23:00 da guruhga xulosa → oy oxirida adminga Excel va batafsil hisobot.
+Xodim botga hisobot topshiradi → bot guruhga tashlaydi → 22:10 da bonus/jarima yozadi va guruhga xulosa tashlaydi → oy oxirida adminga Excel va batafsil hisobot.
 
 ## Nima qiladi
 
 | Vaqt | Nima bo'ladi |
 |---|---|
 | Kun davomida | Xodim «📝 Hisobot topshirish» bosadi, bot lavozimiga qarab savollarni bittadan beradi. Hisobot guruhga tushadi, ostida: *«✅ Hisobot 85% qoniqarli topshirildi — 10.000 so'm bonus beriladi.»* |
-| 18:00, 20:00, 21:00, 21:40 | Topshirmaganlarga shaxsiy eslatma + shu oydagi natijasi (bonus/jarima). Oxirgisi — «20 daqiqa qoldi». |
-| 22:00 | Topshirganlarga tabrik (+10.000, ketma-ket kunlar), topshirmaganlarga «−20.000 jarima» xabari. |
-| 23:00 | Guruhga qisqa xulosa: ofis / sex bo'yicha kim topshirdi (foizi bilan), topshirmaganlar **otmetka** qilinadi, kunlik bonus/jarima summasi. |
+| 18:00, 20:00, 21:00, 21:40 | Topshirmaganlarga shaxsiy eslatma + shu oydagi natijasi (bonus/jarima). 21:40 da — «20 daqiqa qoldi». |
+| 22:00 | Muddat. Topshirmaganlarga: «22:10 gacha ogohlantirish bilan qabul qilinadi». |
+| 22:00–22:10 | Hisobot qabul qilinadi, bonus beriladi, lekin guruhdagi post va xulosada ⚠️ ogohlantirish bilan. |
+| 22:10 | Qabul yopiladi. Topshirganlarga tabrik, topshirmaganlarga «−20.000 jarima». Guruhga qisqa xulosa: ofis / sex bo'yicha kim topshirdi (foizi bilan), topshirmaganlar **otmetka** qilinadi, kunlik bonus/jarima summasi. |
 | Oyning oxirgi kuni 23:30 | Adminga: batafsil matn (har xodim: necha kun, qaysi sanalarda topshirmagan, kech, sababli) + Excel. Guruhga: oy reytingi. |
 
 Ish kunlari: dushanba–shanba. Yakshanba va admin belgilagan bayramlar hisobga olinmaydi.
 
 **Foiz qanday hisoblanadi:** javob berilgan savollar / jami savollar. «yo'q» yoki 0 — javob hisoblanadi, «⏭ O'tkazib yuborish» — hisoblanmaydi. 60% dan kam bo'lsa bot qabul qilmaydi, qayta to'ldirishni so'raydi (`MIN_FOIZ`).
 
-**22:00 dan keyin** topshirilsa — hisobot yoziladi va guruhga tushadi, lekin jarima qoladi («⏰ kech»).
+**22:10 dan keyin** bot hisobotni qabul qilmaydi — jarima.
 
 ## Admin nimalarni ko'radi
 

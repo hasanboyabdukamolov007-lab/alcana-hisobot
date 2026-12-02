@@ -43,7 +43,8 @@ def report_body(emp: Employee, answers: dict) -> str:
 
 def footer(percent: int, late: bool, led: Ledger) -> str:
     if late:
-        return f"⚠️ Hisobot {led.deadline:%H:%M} dan keyin topshirildi — {money(led.fine)} jarima."
+        return (f"⚠️ Ogohlantirish: hisobot {led.deadline:%H:%M} dan kech topshirildi.\n"
+                f"✅ Hisobot {percent}% qoniqarli topshirildi — {money(led.bonus)} bonus beriladi.")
     return f"✅ Hisobot {percent}% qoniqarli topshirildi — {money(led.bonus)} bonus beriladi."
 
 
@@ -67,11 +68,11 @@ def plain_report(emp: Employee, answers: dict) -> str:
 
 # --- 23:00 guruh xulosasi ---
 def daily_summary(day: date, rows: list[EmpMonth], led: Ledger) -> str:
-    done = [em for em in rows if em.days.get(day) == BONUS]
+    done = [em for em in rows if em.days.get(day) in (BONUS, KECH)]
     late = [em for em in rows if em.days.get(day) == KECH]
     missed = [em for em in rows if em.days.get(day) == JARIMA]
     excused = [em for em in rows if em.days.get(day) == SABABLI]
-    due = len(done) + len(late) + len(missed)
+    due = len(done) + len(missed)
     lines = [f"📊 <b>Kunlik hisobot yakuni — {fmt_day(day)}</b>",
              f"Topshirdi: <b>{len(done)}/{due}</b>", ""]
     for dept in ("ofis", "sex"):
@@ -80,10 +81,11 @@ def daily_summary(day: date, rows: list[EmpMonth], led: Ledger) -> str:
             continue
         lines.append(f"<b>{DEPT_TITLES[dept]}</b>")
         for em in part:
-            lines.append(f"✅ {escape(em.emp.full_name)} — {em.reports[day].percent}%")
+            warn = f" ⚠️ {em.reports[day].submitted_at:%H:%M}" if em in late else ""
+            lines.append(f"✅ {escape(em.emp.full_name)} — {em.reports[day].percent}%{warn}")
         lines.append("")
     if late:
-        lines.append("<b>⏰ Kech topshirdi (jarima):</b>")
+        lines.append(f"<b>⚠️ Kechikib topshirdi ({led.deadline:%H:%M} dan keyin) — ogohlantirish:</b>")
         lines += [f"• {mention(em.emp)} — {em.reports[day].submitted_at:%H:%M}" for em in late]
         lines.append("")
     if missed:
@@ -93,7 +95,7 @@ def daily_summary(day: date, rows: list[EmpMonth], led: Ledger) -> str:
     if excused:
         lines.append("🟡 Sababli: " + ", ".join(escape(em.emp.full_name) for em in excused))
         lines.append("")
-    lines.append(f"💰 Bonus: {money(len(done) * led.bonus)} · Jarima: {money((len(late) + len(missed)) * led.fine)}")
+    lines.append(f"💰 Bonus: {money(len(done) * led.bonus)} · Jarima: {money(len(missed) * led.fine)}")
     if due and not missed and not late:
         lines.append("\n🔥 Bugun hamma topshirdi. Zo'r, jamoa!")
     else:
@@ -107,6 +109,9 @@ REMINDERS_EARLY = [
     "⏳ {name}, hisobot hali yo'q. Kun tugashidan oldin yozib qo'ying — {deadline} gacha. /hisobot",
     "💼 {name}, bugun nima qildingiz — shuni yozing, xolos. {deadline} gacha +{bonus}, keyin −{fine}. /hisobot",
 ]
+REMINDERS_GRACE = [
+    "⚠️ {name}, muddat ({deadline}) o'tdi. {cutoff} gacha ogohlantirish bilan qabul qilinadi, keyin −{fine}. Hozir: /hisobot",
+]
 REMINDERS_LAST = [
     "🚨 {name}, {left} daqiqa qoldi! {deadline} dan keyin {fine} jarima yoziladi. Hozir topshiring: /hisobot",
     "🚨 {name}, oxirgi eslatma: {left} daqiqadan keyin hisobot jarimaga o'tadi ({fine}). /hisobot",
@@ -114,9 +119,9 @@ REMINDERS_LAST = [
 
 
 def reminder(emp: Employee, led: Ledger, minutes_left: int, month_line: str) -> str:
-    pool = REMINDERS_LAST if minutes_left <= 30 else REMINDERS_EARLY
+    pool = REMINDERS_GRACE if minutes_left < 0 else REMINDERS_LAST if minutes_left <= 30 else REMINDERS_EARLY
     text = random.choice(pool).format(
-        name=first_name(emp), deadline=f"{led.deadline:%H:%M}",
+        name=first_name(emp), deadline=f"{led.deadline:%H:%M}", cutoff=f"{led.cutoff:%H:%M}",
         bonus=money(led.bonus), fine=money(led.fine), left=minutes_left,
     )
     return text + ("\n\n" + month_line if month_line else "")
@@ -129,21 +134,22 @@ def month_line(em: EmpMonth | None, led: Ledger) -> str:
     return f"📈 Bu oy: {em.bonus_days} kun bonus (+{money(b)}), {em.fine_days} kun jarima (−{money(f)}). Natija: <b>{money(net)}</b>"
 
 
-def congrats(emp: Employee, led: Ledger, streak: int, mline: str) -> str:
+def congrats(emp: Employee, led: Ledger, streak: int, mline: str, late: bool = False) -> str:
     first = first_name(emp)
     s = f"\n🔥 Ketma-ket {streak} kun topshirdingiz!" if streak >= 3 else ""
-    return f"🎉 {first}, bugungi hisobot qabul qilindi — <b>+{money(led.bonus)}</b> bonus.{s}\n\n{mline}"
+    w = f"\n⚠️ Bugun kechikdingiz — keyingi safar {led.deadline:%H:%M} gacha." if late else ""
+    return f"🎉 {first}, bugungi hisobot qabul qilindi — <b>+{money(led.bonus)}</b> bonus.{s}{w}\n\n{mline}"
 
 
-def fined(emp: Employee, led: Ledger, mline: str, late: bool) -> str:
+def fined(emp: Employee, led: Ledger, mline: str) -> str:
     first = first_name(emp)
-    why = f"{led.deadline:%H:%M} dan keyin topshirildi" if late else f"{led.deadline:%H:%M} gacha topshirilmadi"
+    why = f"{led.cutoff:%H:%M} gacha topshirilmadi"
     return (f"❗️ {first}, bugungi hisobot {why} — <b>−{money(led.fine)}</b> jarima.\n"
             f"Ertaga {led.deadline:%H:%M} gacha topshiring va bonusni qaytaring (+{money(led.bonus)}).\n\n{mline}")
 
 
 STATUS_LABEL = {
-    BONUS: "✅ topshirdi", TOPSHIRDI: "✅ topshirdi", KECH: "⏰ kech", JARIMA: "❌ topshirmadi",
+    BONUS: "✅ topshirdi", TOPSHIRDI: "✅ topshirdi", KECH: "⚠️ kechikib (bonus)", JARIMA: "❌ topshirmadi",
     SABABLI: "🟡 sababli", KUTILMOQDA: "⏳ kutilmoqda",
 }
 
@@ -175,7 +181,7 @@ def explain(em: EmpMonth, led: Ledger) -> str:
     if em.dates(JARIMA):
         parts.append(f"topshirmagan: {_dates(em.dates(JARIMA))}")
     if em.dates(KECH):
-        parts.append("kech: " + ", ".join(f"{d:%d.%m} ({em.reports[d].submitted_at:%H:%M})" for d in em.dates(KECH)))
+        parts.append("kechikib topshirgan (ogohlantirish): " + ", ".join(f"{d:%d.%m} ({em.reports[d].submitted_at:%H:%M})" for d in em.dates(KECH)))
     if em.dates(SABABLI):
         parts.append("sababli: " + ", ".join(
             f"{d:%d.%m}" + (f" — {em.excuse_notes.get(d)}" if em.excuse_notes.get(d) else "") for d in em.dates(SABABLI)))

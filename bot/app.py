@@ -756,6 +756,40 @@ async def job_month(ctx):
     await month_end(ctx)
 
 
+BACKUP_KEEP = 30
+
+
+async def job_backup(ctx):
+    """Har kuni data/zaxira ga nusxa (30 kunlik). Yakshanba — nusxa adminga Telegram'da ham."""
+    c = cfg(ctx)
+    if c.db_path == ":memory:":
+        return
+    n = now(ctx)
+    folder = os.path.join(os.path.dirname(c.db_path) or ".", "zaxira")
+    os.makedirs(folder, exist_ok=True)
+    target = os.path.join(folder, f"alcana-{n:%Y-%m-%d}.db")
+    try:
+        db(ctx).backup(target)
+    except Exception as e:  # noqa: BLE001
+        log.warning("backup failed: %s", e)
+        await to_admins(ctx, f"⚠️ Zaxira nusxa olinmadi: {escape(str(e))}")
+        return
+    old = sorted(f for f in os.listdir(folder) if f.startswith("alcana-") and f.endswith(".db"))
+    for f in old[:-BACKUP_KEEP]:
+        try:
+            os.remove(os.path.join(folder, f))
+        except OSError:
+            pass
+    if n.weekday() == 6:
+        for a in c.admin_ids:
+            try:
+                with open(target, "rb") as fh:
+                    await ctx.bot.send_document(a, fh, filename=os.path.basename(target),
+                                                caption="🗄 Haftalik zaxira nusxa. Saqlab qo'ying — noutbuk buzilsa shundan tiklanadi.")
+            except TelegramError as e:
+                log.warning("backup send failed: %s", e)
+
+
 async def job_catchup(ctx):
     """Bot o'chib-yonsa, o'tkazib yuborilgan 22:00 / 23:00 / oy yakunini bajaradi."""
     n = now(ctx)
@@ -835,6 +869,7 @@ def build(c: config.Config) -> Application:
     if c.onec_url:
         jq.run_daily(job_onec, time(c.cutoff.hour, c.cutoff.minute + 1 if c.cutoff.minute < 59 else 59, tzinfo=c.tz), name="1C")
         jq.run_repeating(job_onec, interval=3600, first=60, name="1C qayta")
+    jq.run_daily(job_backup, time(23, 50, tzinfo=c.tz), name="zaxira")
     jq.run_once(job_catchup, 5, name="catchup")
     return app
 

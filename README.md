@@ -41,6 +41,10 @@ Excel faylda 4 varaq: **Jadval** (✓ belgilar, formulali hisob), **Batafsil** (
 
 ## Ishga tushirish
 
+**Windows noutbukda:** `windows/OQING.md` — ikki marta bosiladigan `1_ornatish.bat` va `2_avtostart.bat`.
+
+**Linux serverda:**
+
 1. @BotFather → `/newbot` → token oling.
 2. @userinfobot ga yozib, o'z Telegram ID'ingizni bilib oling.
 3. Serverda:

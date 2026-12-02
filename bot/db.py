@@ -239,6 +239,12 @@ class DB:
             [(k, d, p, at.isoformat()) for k, d, p in items])
         self.conn.commit()
 
+    def backup(self, target: str) -> None:
+        """Ishlab turgan bazaning to'liq nusxasi (sqlite backup API — yozuv paytida ham xavfsiz)."""
+        dest = sqlite3.connect(target)
+        with closing(dest):
+            self.conn.backup(dest)
+
     def close(self) -> None:
         with closing(self.conn):
             pass

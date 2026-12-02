@@ -54,8 +54,9 @@ Excel faylda 4 varaq: **Jadval** (✓ belgilar, formulali hisob), **Batafsil** (
    docker compose up -d --build
    ```
    Docker'siz: `python3 -m venv .venv && .venv/bin/pip install -r requirements.txt && .venv/bin/python -m bot.app` (doimiy ishlashi uchun — `alcana-bot.service`).
-4. Botni umumiy guruhga qo'shing, guruhda `/guruh` yozing.
-5. Xodimlar botga `/start` bosadi, F.I.Sh. yozadi → sizga lavozim tugmalari keladi → tanlaysiz. Tayyor.
+4. Botni umumiy guruhga qo'shing va **admin qiling** (a'zolarni ko'rishi va e'lonni qadashi uchun), guruhda `/guruh` yozing.
+5. `/elon` — guruhga e'lon: adminlardan tashqari bot ko'rgan hamma otmetka qilinadi, qoida va «Ro'yxatdan o'tish» tugmasi bilan.
+6. Xodimlar tugmani bosadi yoki botga `/start` yozadi, F.I.Sh. yozadi → sizga lavozim tugmalari keladi → tanlaysiz. Tayyor.
 
 Bot **24/7 ishlaydigan serverda** turishi kerak (VPS, oyiga ~5$). Kompyuterda ishlatsa, kompyuter o'chganda 22:00 / 23:00 xabarlari ketmaydi (yonganda bot o'tkazib yuborilganini bajaradi, lekin eslatmalar kechikadi).
 

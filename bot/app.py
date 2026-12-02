@@ -12,7 +12,7 @@ from telegram import (BotCommand, BotCommandScopeAllPrivateChats, BotCommandScop
                       InlineKeyboardMarkup, KeyboardButton, ReplyKeyboardMarkup, Update)
 from telegram.constants import ChatType, ParseMode
 from telegram.error import TelegramError
-from telegram.ext import (Application, ApplicationBuilder, CallbackQueryHandler, CommandHandler, ContextTypes,
+from telegram.ext import (Application, ApplicationBuilder, CallbackQueryHandler, ChatMemberHandler, CommandHandler, ContextTypes,
                           ConversationHandler, Defaults, MessageHandler, filters)
 
 from . import config, onec, texts
@@ -102,6 +102,7 @@ ADMIN_HELP = """<b>Admin buyruqlari</b>
 
 <b>Sozlash</b>
 /guruh — guruh ichida yozing: bot hisobotlarni shu guruhga tashlaydi
+/elon — guruhga e'lon: xodimlarni otmetka qilib, qoida va tugma bilan
 /xodimlar — ro'yxat (ID va tabel bilan)
 /tabel 5 00012 — 1C dagi tabel raqamini biriktirish
 /lavozim 5 — 5-xodim lavozimini o'zgartirish
@@ -405,6 +406,75 @@ async def my_result(update: Update, ctx: ContextTypes.DEFAULT_TYPE):
 
 
 # ---------------------------------------------------------------- admin
+async def track_message(update: Update, ctx: ContextTypes.DEFAULT_TYPE):
+    """Guruhga yozgan odamni eslab qoladi (Telegram a'zolar ro'yxatini bermaydi)."""
+    u = update.effective_user
+    if u and not u.is_bot and update.effective_chat and update.effective_chat.id == group_id(ctx):
+        db(ctx).upsert_member(u.id, u.full_name, u.username, now(ctx))
+
+
+async def track_member(update: Update, ctx: ContextTypes.DEFAULT_TYPE):
+    cm = update.chat_member
+    if not cm or cm.chat.id != group_id(ctx):
+        return
+    u = cm.new_chat_member.user
+    if u.is_bot:
+        return
+    if cm.new_chat_member.status in ("left", "kicked"):
+        db(ctx).remove_member(u.id)
+    else:
+        db(ctx).upsert_member(u.id, u.full_name, u.username, now(ctx))
+
+
+async def announce(update: Update, ctx: ContextTypes.DEFAULT_TYPE):
+    """Guruhga e'lon: adminlardan tashqari hammani otmetka qilib, tugma bilan."""
+    if not is_admin(ctx, update.effective_user.id):
+        return
+    gid = group_id(ctx)
+    if not gid:
+        return await update.message.reply_text("Avval guruhda /guruh yozing.")
+    try:
+        admins = {m.user.id for m in await ctx.bot.get_chat_administrators(gid)}
+    except TelegramError:
+        admins = set()
+    admins |= set(cfg(ctx).admin_ids)
+    people: dict[int, str] = {tg: name for tg, name, _ in db(ctx).members()}
+    for e in db(ctx).employees():
+        people[e.tg_id] = e.full_name
+    registered = {e.tg_id for e in db(ctx).employees()}
+    new = [texts.tg_mention(tg, n) for tg, n in sorted(people.items(), key=lambda x: x[1])
+           if tg not in admins and tg not in registered]
+    reg = [texts.tg_mention(tg, n) for tg, n in sorted(people.items(), key=lambda x: x[1])
+           if tg not in admins and tg in registered]
+    reminders = ", ".join(f"{t:%H:%M}" for t in cfg(ctx).reminder_times)
+    kb = InlineKeyboardMarkup([[InlineKeyboardButton("📝 Ro'yxatdan o'tish / hisobot topshirish",
+                                                     url=f"https://t.me/{ctx.bot.username}?start=guruh")]])
+    msg_id = await send(ctx, gid, texts.group_intro(new, reg, led(ctx), reminders), reply_markup=kb)
+    if not msg_id:
+        return await update.message.reply_text("Guruhga yuborilmadi. Bot guruhda borligini tekshiring.")
+    pinned = True
+    try:
+        await ctx.bot.pin_chat_message(gid, msg_id, disable_notification=False)
+    except TelegramError:
+        pinned = False
+    try:
+        total = await ctx.bot.get_chat_member_count(gid)
+    except TelegramError:
+        total = None
+    seen = len(new) + len(reg)
+    pin_note = " va qadab qo'yildi" if pinned else ""
+    lines = [f"✅ E'lon guruhga yuborildi{pin_note}.",
+             f"Otmetka qilindi: {seen} kishi (ro'yxatdan o'tmagan: {len(new)}, o'tgan: {len(reg)})."]
+    if total:
+        lines.append(f"Guruhda jami {total} kishi, adminlar {len(admins)} ta. Bot ko'rmagan a'zolar tugma orqali o'tadi.")
+    if not pinned:
+        lines.append("Qadash uchun botni guruhda admin qiling.")
+    if update.effective_chat.type == ChatType.PRIVATE:
+        await update.message.reply_text("\n".join(lines))
+    else:
+        await to_admins(ctx, "\n".join(lines))
+
+
 async def set_group(update: Update, ctx: ContextTypes.DEFAULT_TYPE):
     if update.effective_chat.type == ChatType.PRIVATE:
         if is_admin(ctx, update.effective_user.id):
@@ -414,6 +484,8 @@ async def set_group(update: Update, ctx: ContextTypes.DEFAULT_TYPE):
         return
     db(ctx).set_setting("group_id", str(update.effective_chat.id))
     await update.message.reply_text("✅ Guruh ulandi. Hisobotlar va kunlik xulosa shu yerga tushadi.")
+    await to_admins(ctx, "Guruh ulandi. Xodimlarga e'lon yuborish: /elon\n"
+                         "Maslahat: botni guruhda admin qiling — shunda u a'zolarni ko'radi va e'lonni qadab qo'yadi.")
 
 
 @admin_only
@@ -806,7 +878,7 @@ async def job_catchup(ctx):
 async def post_init(app: Application) -> None:
     await app.bot.set_my_commands([BotCommand("hisobot", "Hisobot topshirish"), BotCommand("natijam", "Mening natijam"),
                                    BotCommand("start", "Boshlash / yordam")], scope=BotCommandScopeAllPrivateChats())
-    admin_cmds = [BotCommand("bugun", "Bugun kim topshirdi"), BotCommand("oy", "Oylik Excel + hisobot"),
+    admin_cmds = [BotCommand("elon", "Guruhga e'lon: otmetka + tugma"), BotCommand("bugun", "Bugun kim topshirdi"), BotCommand("oy", "Oylik Excel + hisobot"),
                   BotCommand("xodimlar", "Xodimlar ro'yxati"), BotCommand("natija", "Xodim natijasi: /natija 5"),
                   BotCommand("korish", "Hisobotni ko'rish: /korish 5 03.12"), BotCommand("kun", "Boshqa kun: /kun 03.12"),
                   BotCommand("sababli", "Sababli: /sababli 5 03.12 kasal"), BotCommand("dam", "Dam olish kuni: /dam 01.01"),
@@ -852,6 +924,9 @@ def build(c: config.Config) -> Application:
     app.add_handler(CommandHandler("natijam", my_result, filters=private))
     app.add_handler(MessageHandler(private & filters.Text([BTN_ME]), my_result))
     app.add_handler(CommandHandler("guruh", set_group))
+    app.add_handler(CommandHandler("elon", announce))
+    app.add_handler(ChatMemberHandler(track_member, ChatMemberHandler.CHAT_MEMBER))
+    app.add_handler(MessageHandler(filters.ChatType.GROUPS, track_message), group=1)
     for name, fn in [("xodimlar", list_emps), ("lavozim", set_role), ("bolim", set_dept), ("ochir", deactivate),
                      ("bugun", today_cmd), ("kun", day_cmd), ("korish", view_report), ("natija", emp_month),
                      ("oy", month_cmd), ("dam", holiday), ("ishkuni", holiday), ("kunbekor", holiday),

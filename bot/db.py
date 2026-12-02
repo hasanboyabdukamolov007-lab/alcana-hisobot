@@ -47,6 +47,12 @@ CREATE TABLE IF NOT EXISTS pending (
 );
 CREATE TABLE IF NOT EXISTS settings (key TEXT PRIMARY KEY, value TEXT);
 CREATE TABLE IF NOT EXISTS sent_log (key TEXT PRIMARY KEY, at TEXT NOT NULL);
+CREATE TABLE IF NOT EXISTS group_members (
+    tg_id INTEGER PRIMARY KEY,
+    full_name TEXT NOT NULL,
+    username TEXT,
+    last_seen TEXT NOT NULL
+);
 CREATE TABLE IF NOT EXISTS onec_sent (key TEXT PRIMARY KEY, digest TEXT NOT NULL, payload TEXT NOT NULL, at TEXT NOT NULL);
 """
 
@@ -227,6 +233,20 @@ class DB:
 
     def excuses(self) -> dict[tuple[int, date], str | None]:
         return {(r["employee_id"], date.fromisoformat(r["day"])): r["note"] for r in self.conn.execute("SELECT * FROM excuses")}
+
+    # --- guruh a'zolari (bot ko'rganlari) ---
+    def upsert_member(self, tg_id: int, full_name: str, username: str | None, at: datetime) -> None:
+        self._x(
+            "INSERT INTO group_members(tg_id, full_name, username, last_seen) VALUES(?,?,?,?) "
+            "ON CONFLICT(tg_id) DO UPDATE SET full_name=excluded.full_name, username=excluded.username, last_seen=excluded.last_seen",
+            (tg_id, full_name, username, at.isoformat()))
+
+    def remove_member(self, tg_id: int) -> None:
+        self._x("DELETE FROM group_members WHERE tg_id=?", (tg_id,))
+
+    def members(self) -> list[tuple[int, str, str | None]]:
+        return [(r["tg_id"], r["full_name"], r["username"]) for r in
+                self.conn.execute("SELECT * FROM group_members ORDER BY full_name")]
 
     # --- 1C ---
     def onec_sent(self) -> dict[str, tuple[str, str]]:

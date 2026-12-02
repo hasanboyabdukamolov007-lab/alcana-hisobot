@@ -257,5 +257,38 @@ def month_group(year: int, month: int, rows: list[EmpMonth], led: Ledger) -> str
     return "\n".join(lines)
 
 
+def tg_mention(tg_id: int, name: str) -> str:
+    return f'<a href="tg://user?id={tg_id}">{escape(name)}</a>'
+
+
+def group_intro(new: list[str], registered: list[str], led: Ledger, reminders: str) -> str:
+    """Guruhga e'lon: kimlar, qanday, qachon. new/registered — tayyor mention'lar."""
+    by_dept = {d: [r.title for r in ROLES.values() if r.dept == d] for d in ("ofis", "sex")}
+    lines = ["📢 <b>KUNLIK HISOBOT TIZIMI ISHGA TUSHDI</b>", ""]
+    if new:
+        lines += ["👇 <b>Ro'yxatdan o'ting:</b>", ", ".join(new), ""]
+    if registered:
+        lines += ["✅ <b>Ro'yxatdan o'tganlar:</b>", ", ".join(registered), ""]
+    lines += [
+        "<b>Kimlar hisobot topshiradi</b>",
+        f"🏢 Ofis: {', '.join(by_dept['ofis'])}",
+        f"🏭 Sex: {', '.join(by_dept['sex'])}",
+        "",
+        "<b>Qanday topshiriladi</b>",
+        "1. Pastdagi tugmani bosing → botda F.I.Sh. ni yozing → admin lavozimingizni tasdiqlaydi.",
+        f"2. Har ish kuni (dushanba–shanba) {led.deadline:%H:%M} gacha botda «📝 Hisobot topshirish» ni bosing "
+        "va savollarga javob bering. 3–5 daqiqa vaqt oladi.",
+        "3. Hisobotingiz o'zi shu guruhga tushadi.",
+        "",
+        "<b>Bonus va jarima</b>",
+        f"✅ Topshirilgan kun: <b>+{money(led.bonus)}</b>",
+        f"❌ Topshirilmagan kun: <b>−{money(led.fine)}</b>",
+        f"⚠️ {led.deadline:%H:%M}–{led.cutoff:%H:%M} oralig'ida ogohlantirish bilan qabul qilinadi, keyin yopiladi.",
+        "",
+        f"⏰ Bot eslatib turadi: {reminders}. {led.cutoff:%H:%M} da guruhga kunlik xulosa tushadi.",
+    ]
+    return "\n".join(lines)
+
+
 def now_str(now: datetime) -> str:
     return f"{now:%d.%m.%Y %H:%M}"

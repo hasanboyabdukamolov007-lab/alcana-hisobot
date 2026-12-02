@@ -103,6 +103,7 @@ ADMIN_HELP = """<b>Admin buyruqlari</b>
 <b>Sozlash</b>
 /guruh — guruh ichida yozing: bot hisobotlarni shu guruhga tashlaydi
 /elon — guruhga e'lon: xodimlarni otmetka qilib, qoida va tugma bilan
+/men — o'zingizni ham xodim sifatida qo'shish (hisobot topshirish uchun)
 /xodimlar — ro'yxat (ID va tabel bilan)
 /tabel 5 00012 — 1C dagi tabel raqamini biriktirish
 /lavozim 5 — 5-xodim lavozimini o'zgartirish
@@ -150,7 +151,11 @@ async def start(update: Update, ctx: ContextTypes.DEFAULT_TYPE):
     user = update.effective_user
     emp = db(ctx).employee_by_tg(user.id)
     if is_admin(ctx, user.id):
-        await update.message.reply_html(ADMIN_HELP, reply_markup=EMP_KB if emp and emp.active else None)
+        if emp and emp.active:
+            await update.message.reply_html(ADMIN_HELP + f"\n\nSiz xodim sifatida ham ro'yxatdasiz: {texts.role_title(emp)}.",
+                                            reply_markup=EMP_KB)
+        else:
+            await update.message.reply_html(ADMIN_HELP, reply_markup=SELF_REG_KB)
         return ConversationHandler.END
     if emp and emp.active:
         await update.message.reply_html(
@@ -161,6 +166,25 @@ async def start(update: Update, ctx: ContextTypes.DEFAULT_TYPE):
         await update.message.reply_text("So'rovingiz adminga yuborilgan. Tasdiqlanishini kuting.")
         return ConversationHandler.END
     await update.message.reply_text("Assalomu alaykum! Alcana Print hisobot boti.\n\nFamiliya, ism, sharifingizni to'liq yozing:")
+    return REG_NAME
+
+
+SELF_REG_KB = InlineKeyboardMarkup([[InlineKeyboardButton("👤 O'zim ham hisobot topshiraman", callback_data="selfreg")]])
+
+
+async def self_reg(update: Update, ctx: ContextTypes.DEFAULT_TYPE):
+    """Admin o'zini xodim sifatida qo'shadi: tugma yoki /men."""
+    user = update.effective_user
+    if update.callback_query:
+        await update.callback_query.answer()
+    if not is_admin(ctx, user.id):
+        return ConversationHandler.END
+    emp = db(ctx).employee_by_tg(user.id)
+    if emp and emp.active:
+        await send(ctx, user.id, f"Siz allaqachon ro'yxatdasiz: {texts.role_title(emp)}. Lavozimni o'zgartirish: /lavozim {emp.id}",
+                   reply_markup=EMP_KB)
+        return ConversationHandler.END
+    await send(ctx, user.id, "Familiya, ism, sharifingizni to'liq yozing:")
     return REG_NAME
 
 
@@ -878,7 +902,7 @@ async def job_catchup(ctx):
 async def post_init(app: Application) -> None:
     await app.bot.set_my_commands([BotCommand("hisobot", "Hisobot topshirish"), BotCommand("natijam", "Mening natijam"),
                                    BotCommand("start", "Boshlash / yordam")], scope=BotCommandScopeAllPrivateChats())
-    admin_cmds = [BotCommand("elon", "Guruhga e'lon: otmetka + tugma"), BotCommand("bugun", "Bugun kim topshirdi"), BotCommand("oy", "Oylik Excel + hisobot"),
+    admin_cmds = [BotCommand("men", "O'zimni xodim sifatida qo'shish"), BotCommand("elon", "Guruhga e'lon: otmetka + tugma"), BotCommand("bugun", "Bugun kim topshirdi"), BotCommand("oy", "Oylik Excel + hisobot"),
                   BotCommand("xodimlar", "Xodimlar ro'yxati"), BotCommand("natija", "Xodim natijasi: /natija 5"),
                   BotCommand("korish", "Hisobotni ko'rish: /korish 5 03.12"), BotCommand("kun", "Boshqa kun: /kun 03.12"),
                   BotCommand("sababli", "Sababli: /sababli 5 03.12 kasal"), BotCommand("dam", "Dam olish kuni: /dam 01.01"),
@@ -912,7 +936,8 @@ def build(c: config.Config) -> Application:
         allow_reentry=True,
     )
     reg_conv = ConversationHandler(
-        entry_points=[CommandHandler("start", start)],
+        entry_points=[CommandHandler("start", start), CommandHandler("men", self_reg, filters=filters.ChatType.PRIVATE),
+                      CallbackQueryHandler(self_reg, pattern=r"^selfreg$")],
         states={REG_NAME: [MessageHandler(private & filters.TEXT & ~filters.COMMAND, reg_name)]},
         fallbacks=[CommandHandler("start", start)],
         allow_reentry=True,

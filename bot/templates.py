@@ -21,6 +21,7 @@ class Q:
     text: str
     kind: str = "matn"  # "son" | "sonli" | "matn"
     label: str | None = None  # guruhdagi postda qisqa nom
+    example: str | None = None  # savol ostida ko'rsatiladigan, lavozimga mos namuna
 
     @property
     def short(self) -> str:
@@ -44,7 +45,7 @@ def _load() -> tuple[dict[str, Role], str]:
     data = json.loads(SHABLON_FILE.read_text(encoding="utf-8"))
     roles = {}
     for r in data["lavozimlar"]:
-        qs = tuple(Q(q["key"], q["text"], q.get("kind", "matn"), q.get("label")) for q in r["questions"])
+        qs = tuple(Q(q["key"], q["text"], q.get("kind", "matn"), q.get("label"), q.get("misol")) for q in r["questions"])
         roles[r["key"]] = Role(r["key"], r["title"], r["dept"], qs, r.get("emoji", ""), r["post"])
     return roles, data["xulosa"]["post"]
 
@@ -94,7 +95,14 @@ def leading_number(text: str) -> int | None:
 
 NONE_WORDS = {"yo'q", "yoq", "yo`q", "hech kim", "hech narsa", "0"}
 
-HINTS = {"son": "raqam", "sonli": "avval raqam, keyin kim: «2 — Ali 15 daq, Vali 30 daq». Bo'lmasa 0"}
+def hint(q: Q) -> str:
+    """Savol ostidagi kichik izoh: javob turi va shu lavozimga mos namuna."""
+    if q.kind == "son":
+        return "raqam"
+    if q.kind == "sonli":
+        ex = f": «{q.example}»" if q.example else ""
+        return f"avval soni, keyin tafsiloti{ex}. Bo'lmasa — 0"
+    return f"masalan: {q.example}" if q.example else ""
 
 
 def validate(q: Q, text: str) -> str | None:
@@ -106,5 +114,6 @@ def validate(q: Q, text: str) -> str | None:
     if q.kind == "son" and normalize_number(text) is None:
         return "Raqam yozing (masalan: 5). Bo'lmasa — 0."
     if q.kind == "sonli" and leading_number(text) is None:
-        return "Avval raqam yozing, keyin kimligini: «2 — Ali 15 daq, Vali 30 daq». Hech kim bo'lmasa — 0."
+        ex = f" Masalan: «{q.example}»." if q.example else ""
+        return f"Avval sonini yozing, keyin tafsilotini.{ex} Bo'lmasa — 0 yoki «yo'q»."
     return None

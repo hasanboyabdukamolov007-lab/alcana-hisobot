@@ -19,7 +19,7 @@ from . import config, onec, texts
 from .db import DB, Employee
 from .export import month_workbook
 from .logic import BONUS, JARIMA, KECH, KUTILMOQDA, SABABLI, TOPSHIRDI, Ledger, fmt_day, money
-from .templates import HINTS, ROLES, is_answered, percent, questions_for, validate
+from .templates import ROLES, hint, is_answered, percent, questions_for, validate
 
 log = logging.getLogger("alcana")
 
@@ -247,8 +247,9 @@ async def ask(update: Update, ctx: ContextTypes.DEFAULT_TYPE):
     st = ctx.user_data["r"]
     qs = questions_for(st["role"])
     qn = qs[st["idx"]]
-    hint = f" <i>({HINTS[qn.kind]})</i>" if qn.kind in HINTS else ""
-    await send(ctx, update.effective_chat.id, f"<b>{st['idx'] + 1}/{len(qs)}.</b> {escape(qn.text)}{hint}", reply_markup=q_markup())
+    h = hint(qn)
+    hint_text = f"\n<i>{escape(h)}</i>" if h else ""
+    await send(ctx, update.effective_chat.id, f"<b>{st['idx'] + 1}/{len(qs)}.</b> {escape(qn.text)}{hint_text}", reply_markup=q_markup())
 
 
 async def report_start(update: Update, ctx: ContextTypes.DEFAULT_TYPE):

@@ -11,49 +11,57 @@
      "key": "kechikkan",
      "text": "Kechikkanlar: nechta va kim, necha daqiqa?",
      "kind": "sonli",
-     "label": "Kechikkanlar"
+     "label": "Kechikkanlar",
+     "misol": "2 — Ali 15 daq, Vali 30 daq"
     },
     {
      "key": "kelmagan",
      "text": "Kelmaganlar: nechta va kim, sababi?",
      "kind": "sonli",
-     "label": "Kelmaganlar"
+     "label": "Kelmaganlar",
+     "misol": "1 — Sardor, kasal"
     },
     {
      "key": "buzilish",
      "text": "Aniqlangan qoida buzilishi, berilgan ogohlantirish va jarimalar: nechta, kimga, nima uchun, qancha?",
      "kind": "sonli",
-     "label": "Qoida buzilishi / ogohlantirish / jarima"
+     "label": "Qoida buzilishi / ogohlantirish / jarima",
+     "misol": "1 — Bobur: ish joyida chekdi, ogohlantirish berildi"
     },
     {
      "key": "namunali",
      "text": "Namunali ishlagan xodim va sababi",
      "kind": "matn",
-     "label": "Namunali ishlagan"
+     "label": "Namunali ishlagan",
+     "misol": "Javohir — 3 ta maketni muddatidan oldin topshirdi"
     },
     {
      "key": "tavsiya",
      "text": "Rag'batlantirishga tavsiya (kim, nima uchun)",
      "kind": "matn",
-     "label": "Rag'batlantirishga tavsiya"
+     "label": "Rag'batlantirishga tavsiya",
+     "misol": "Javohir — mukofot, 2 kun ketma-ket kechgacha qoldi"
     },
     {
      "key": "hal_qilingan",
      "text": "Hal qilingan muammo",
      "kind": "matn",
-     "label": "Hal qilingan muammo"
+     "label": "Hal qilingan muammo",
+     "misol": "Sexda printer navbati tartibga solindi"
     },
     {
      "key": "taklif",
      "text": "Xodimdan tushgan foydali taklif (kimdan, nima)",
      "kind": "matn",
-     "label": "Foydali taklif"
+     "label": "Foydali taklif",
+     "misol": "Bobur: material omborini belgilash"
     },
     {
      "key": "intizom",
      "text": "Tartib-intizom bo'yicha qilingan ish",
      "kind": "matn",
-     "label": "Tartib-intizom bo'yicha"
+     "label": "Tartib-intizom bo'yicha",
+     "misol": "Ish vaqti jadvali qayta tushuntirildi"
     },
     {
      "key": "rivoj_manba",
@@ -86,7 +94,8 @@
      "key": "yakunlangan",
      "text": "Nechtasi yakunlandi? (soni va nomlari)",
      "kind": "sonli",
-     "label": "Yakunlandi"
+     "label": "Yakunlandi",
+     "misol": "4 — Korzinka banner, Makro lightbox, Evos menyu, vizitka"
     },
     {
      "key": "yakunlanmagan",
@@ -96,15 +105,17 @@
     },
     {
      "key": "bajarilish",
-     "text": "Yakunlanmaganlari necha foizda? (nomi — %, masalan: Korzinka banner — 70%)",
+     "text": "Yakunlanmaganlari necha foizda? (nomi — %)",
      "kind": "matn",
-     "label": "Bajarilish"
+     "label": "Bajarilish",
+     "misol": "Chilonzor fasad — 70%"
     },
     {
      "key": "sabab",
      "text": "Yakunlanmaganining sababi",
      "kind": "matn",
-     "label": "Sababi"
+     "label": "Sababi",
+     "misol": "Mijoz matnni hali bermadi"
     },
     {
      "key": "rivoj_manba",
@@ -167,7 +178,8 @@
      "key": "izoh",
      "text": "Izoh: muhim mijoz, yo'qotilgan sotuv va sababi",
      "kind": "matn",
-     "label": "Izoh"
+     "label": "Izoh",
+     "misol": "Artel bilan 15 mln lik buyurtma kelishilyapti; 1 ta sotuv narx sababli ketdi"
     },
     {
      "key": "rivoj_manba",
@@ -200,19 +212,22 @@
      "key": "yakunlangan",
      "text": "Nechtasi yakunlandi? (soni va nomlari)",
      "kind": "sonli",
-     "label": "Yakunlandi"
+     "label": "Yakunlandi",
+     "misol": "3 — Korzinka mokapi, Makro banner foni, Instagram post matni"
     },
     {
      "key": "avtomat",
      "text": "Avtomatlashtirish: qaysi jarayon, nima qilindi (bot, prompt, shablon, skript)",
      "kind": "matn",
-     "label": "Avtomatlashtirish"
+     "label": "Avtomatlashtirish",
+     "misol": "Narx hisoblash uchun prompt yozildi, 1 soat tejaydi"
     },
     {
      "key": "yordam",
      "text": "Boshqa bo'limlarga yordam (kimga, nima)",
      "kind": "matn",
-     "label": "Boshqa bo'limlarga yordam"
+     "label": "Boshqa bo'limlarga yordam",
+     "misol": "Dizayner Javohirga 5 ta fon rasmi generatsiya qildim"
     },
     {
      "key": "tejalgan",
@@ -261,9 +276,10 @@
     },
     {
      "key": "kechikayotgan",
-     "text": "Kechikayotgan buyurtmalar: nechta, har biri va sababi (masalan: 2 — 1) Makro lightbox, material kelmadi; 2) ...)",
+     "text": "Kechikayotgan buyurtmalar: nechta, har biri va sababi",
      "kind": "sonli",
-     "label": "Kechikayotgan"
+     "label": "Kechikayotgan",
+     "misol": "2 — Makro lightbox: material kelmadi; Evos harflari: printer ta'mirda"
     },
     {
      "key": "rivoj_manba",
@@ -296,7 +312,8 @@
      "key": "olchov",
      "text": "Nechta o'lchov olindi? (soni va obyekt nomlari / manzillari)",
      "kind": "sonli",
-     "label": "Olingan o'lchov"
+     "label": "Olingan o'lchov",
+     "misol": "3 — Chilonzor Makro fasadi, Yunusobod dorixona, Sergeli kafe"
     },
     {
      "key": "topshirildi",
@@ -308,7 +325,8 @@
      "key": "qoldirilgan",
      "text": "Qoldirilgan yoki ko'chirilgan o'lchovlar va sababi",
      "kind": "matn",
-     "label": "Qoldirilgan ish"
+     "label": "Qoldirilgan ish",
+     "misol": "Sergeli obyekti ertaga, mijoz joyida yo'q edi"
     },
     {
      "key": "rivoj_manba",

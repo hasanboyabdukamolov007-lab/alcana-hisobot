@@ -15,7 +15,7 @@ from telegram.error import TelegramError
 from telegram.ext import (Application, ApplicationBuilder, CallbackQueryHandler, CommandHandler, ContextTypes,
                           ConversationHandler, Defaults, MessageHandler, filters)
 
-from . import config, texts
+from . import config, onec, texts
 from .db import DB, Employee
 from .export import month_workbook
 from .logic import BONUS, JARIMA, KECH, KUTILMOQDA, SABABLI, TOPSHIRDI, Ledger, fmt_day, money
@@ -102,7 +102,8 @@ ADMIN_HELP = """<b>Admin buyruqlari</b>
 
 <b>Sozlash</b>
 /guruh — guruh ichida yozing: bot hisobotlarni shu guruhga tashlaydi
-/xodimlar — ro'yxat (ID bilan)
+/xodimlar — ro'yxat (ID va tabel bilan)
+/tabel 5 00012 — 1C dagi tabel raqamini biriktirish
 /lavozim 5 — 5-xodim lavozimini o'zgartirish
 /bolim 5 sex — bo'limni o'zgartirish (ofis / sex)
 /ochir 5 — xodimni o'chirish (ishdan ketdi)
@@ -124,7 +125,10 @@ ADMIN_HELP = """<b>Admin buyruqlari</b>
 
 <b>Qo'lda</b>
 /xulosa — bugungi xulosani guruhga hozir tashlash
-/eslat — topshirmaganlarga hozir eslatma"""
+/eslat — topshirmaganlarga hozir eslatma
+
+<b>1C</b>
+/1c — holat va hozir yuborish (bot o'zi 22:11 da va har soatda yuboradi)"""
 
 EMP_HELP = """<b>Qanday ishlaydi</b>
 • Har ish kuni (dushanba–shanba) {deadline} gacha «📝 Hisobot topshirish» tugmasini bosing. {cutoff} gacha ogohlantirish bilan qabul qilinadi, keyin — yopiladi.
@@ -184,6 +188,8 @@ async def reg_decide(update: Update, ctx: ContextTypes.DEFAULT_TYPE):
         return await q.answer()
     _, tg_id, role = q.data.split(":")
     tg_id = int(tg_id)
+    if role != "-" and role not in ROLES:
+        return await q.answer("Bu lavozim endi yo'q. Xodim /start ni qayta bossin.", show_alert=True)
     p = db(ctx).get_pending(tg_id)
     if not p:
         await q.answer("Bu so'rov allaqachon ko'rib chiqilgan.")
@@ -224,6 +230,9 @@ async def report_start(update: Update, ctx: ContextTypes.DEFAULT_TYPE):
     emp = db(ctx).employee_by_tg(update.effective_user.id)
     if not emp or not emp.active:
         await update.message.reply_text("Siz ro'yxatda yo'qsiz. /start bosing.")
+        return ConversationHandler.END
+    if emp.role not in ROLES:
+        await update.message.reply_text("Sizning lavozimingizdan kunlik hisobot talab qilinmaydi.")
         return ConversationHandler.END
     n = now(ctx)
     day = n.date()
@@ -416,7 +425,8 @@ async def list_emps(update: Update, ctx: ContextTypes.DEFAULT_TYPE):
         part = [e for e in emps if e.dept == dept]
         if part:
             lines.append(f"\n<b>{texts.DEPT_TITLES[dept]}</b>")
-            lines += [f"#{e.id} {escape(e.full_name)} — {texts.role_title(e)}" for e in part]
+            lines += [f"#{e.id} {escape(e.full_name)} — {texts.role_title(e)}" + (f" · tabel {escape(e.tabel)}" if e.tabel else " · <i>tabel yo'q</i>")
+                      for e in part]
     await update.message.reply_html("\n".join(lines))
 
 
@@ -446,6 +456,8 @@ async def role_cb(update: Update, ctx: ContextTypes.DEFAULT_TYPE):
         return await q.answer()
     await q.answer()
     _, emp_id, role = q.data.split(":")
+    if role not in ROLES:
+        return await q.edit_message_text("Bu lavozim endi yo'q. /lavozim ni qayta yozing.")
     db(ctx).update_employee(int(emp_id), role=role, dept=ROLES[role].dept)
     emp = db(ctx).employee(int(emp_id))
     await q.edit_message_text(f"✅ {escape(emp.full_name)} — {ROLES[role].title} ({emp.dept})", parse_mode=ParseMode.HTML)
@@ -609,6 +621,58 @@ async def remind_now(update: Update, ctx: ContextTypes.DEFAULT_TYPE):
     await update.message.reply_text(f"✅ Eslatma yuborildi: {n} kishiga.")
 
 
+# ---------------------------------------------------------------- 1C
+def onec_conf(ctx) -> onec.OneC | None:
+    c = cfg(ctx)
+    return onec.OneC(c.onec_url, c.onec_user, c.onec_password) if c.onec_url else None
+
+
+async def onec_sync(ctx, notify_errors: bool = True) -> str:
+    conf = onec_conf(ctx)
+    if not conf:
+        return "1C ulanmagan (.env da ONEC_URL yo'q)."
+    n = now(ctx)
+    try:
+        sent, missing = await onec.sync(conf, db(ctx), led(ctx), n)
+    except Exception as e:  # noqa: BLE001 — har qanday xato adminga
+        err = onec.describe_error(e)
+        log.warning("1C sync failed: %s", err)
+        db(ctx).set_setting("onec_last_error", f"{texts.now_str(n)} — {err}")
+        if notify_errors and db(ctx).mark_sent(f"1cerr:{n.date()}", n):
+            await to_admins(ctx, f"⚠️ 1C ga yuborilmadi: {escape(err)}\nBot har soatda qayta urinadi. Tekshirish: /1c")
+        return f"❌ Xato: {escape(err)}"
+    db(ctx).set_setting("onec_last_ok", texts.now_str(n))
+    msg = f"✅ 1C ga yuborildi: {sent} ta yozuv." if sent else "✅ 1C bilan mos, yangi yozuv yo'q."
+    if missing:
+        msg += "\n⚠️ Tabel raqami yo'q, 1C ga ketmadi: " + ", ".join(escape(m) for m in missing) + "\nQo'shish: /tabel 5 00012"
+    return msg
+
+
+@admin_only
+async def onec_cmd(update: Update, ctx: ContextTypes.DEFAULT_TYPE):
+    result = await onec_sync(ctx, notify_errors=False)
+    d = db(ctx)
+    info = [f"<b>1C</b>: {escape(cfg(ctx).onec_url) or '—'}",
+            f"Oxirgi muvaffaqiyat: {d.get_setting('onec_last_ok') or '—'}"]
+    if d.get_setting("onec_last_error"):
+        info.append(f"Oxirgi xato: {escape(d.get_setting('onec_last_error'))}")
+    await update.message.reply_html("\n".join(info) + "\n\n" + result)
+
+
+@admin_only
+async def set_tabel(update: Update, ctx: ContextTypes.DEFAULT_TYPE):
+    emp = _emp_arg(ctx, ctx.args)
+    if not emp or len(ctx.args) < 2:
+        return await update.message.reply_text("Masalan: /tabel 5 00012  (1C dagi tabel raqami)")
+    db(ctx).update_employee(emp.id, tabel=ctx.args[1])
+    await update.message.reply_text(f"✅ {emp.full_name} — tabel {ctx.args[1]}. 1C ga keyingi yuborishda ketadi.")
+
+
+async def job_onec(ctx):
+    if onec_conf(ctx):
+        await onec_sync(ctx)
+
+
 # ---------------------------------------------------------------- jadval bo'yicha vazifalar
 def _today_rows(ctx, d: date):
     return led(ctx).day(d, now(ctx), db(ctx).employees(active_only=False))
@@ -757,7 +821,8 @@ def build(c: config.Config) -> Application:
     for name, fn in [("xodimlar", list_emps), ("lavozim", set_role), ("bolim", set_dept), ("ochir", deactivate),
                      ("bugun", today_cmd), ("kun", day_cmd), ("korish", view_report), ("natija", emp_month),
                      ("oy", month_cmd), ("dam", holiday), ("ishkuni", holiday), ("kunbekor", holiday),
-                     ("sababli", excuse), ("sababsiz", excuse), ("xulosa", summary_now), ("eslat", remind_now)]:
+                     ("sababli", excuse), ("sababsiz", excuse), ("xulosa", summary_now), ("eslat", remind_now),
+                     ("tabel", set_tabel), ("1c", onec_cmd)]:
         app.add_handler(CommandHandler(name, fn, filters=private))
     app.add_handler(CommandHandler("yordam", start, filters=private))
 
@@ -767,6 +832,9 @@ def build(c: config.Config) -> Application:
     jq.run_daily(job_close, time(c.cutoff.hour, c.cutoff.minute, 5, tzinfo=c.tz), name="qabul yopildi")
     jq.run_daily(job_summary, time(c.summary_time.hour, c.summary_time.minute, 30, tzinfo=c.tz), name="xulosa")
     jq.run_daily(job_month, time(23, 30, tzinfo=c.tz), name="oy yakuni")
+    if c.onec_url:
+        jq.run_daily(job_onec, time(c.cutoff.hour, c.cutoff.minute + 1 if c.cutoff.minute < 59 else 59, tzinfo=c.tz), name="1C")
+        jq.run_repeating(job_onec, interval=3600, first=60, name="1C qayta")
     jq.run_once(job_catchup, 5, name="catchup")
     return app
 

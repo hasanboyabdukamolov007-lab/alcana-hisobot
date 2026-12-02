@@ -11,7 +11,10 @@ Xodim botga hisobot topshiradi → bot guruhga tashlaydi → 22:10 da bonus/jari
 | 22:00 | Muddat. Topshirmaganlarga: «22:10 gacha ogohlantirish bilan qabul qilinadi». |
 | 22:00–22:10 | Hisobot qabul qilinadi, bonus beriladi, lekin guruhdagi post va xulosada ⚠️ ogohlantirish bilan. |
 | 22:10 | Qabul yopiladi. Topshirganlarga tabrik, topshirmaganlarga «−20.000 jarima». Guruhga qisqa xulosa: ofis / sex bo'yicha kim topshirdi (foizi bilan), topshirmaganlar **otmetka** qilinadi, kunlik bonus/jarima summasi. |
+| 22:11 va har soatda | Yopilgan kunlarning bonus/jarimasi 1C ga yuboriladi (faqat yangi yoki o'zgarganlari). |
 | Oyning oxirgi kuni 23:30 | Adminga: batafsil matn (har xodim: necha kun, qaysi sanalarda topshirmagan, kech, sababli) + Excel. Guruhga: oy reytingi. |
+
+Hisobot topshiradigan lavozimlar: **ofis** — nazoratchi, dizayner, sotuv menejeri, AI xodimi; **sex** — sex boshlig'i, o'lchov oluvchi. Boshqalardan hisobot talab qilinmaydi.
 
 Ish kunlari: dushanba–shanba. Yakshanba va admin belgilagan bayramlar hisobga olinmaydi.
 
@@ -31,6 +34,7 @@ Hamma hisobot guruhda + bot ichida:
 - `/xodimlar`, `/lavozim 5`, `/bolim 5 sex`, `/ochir 5`
 - `/dam 01.01 Yangi yil`, `/ishkuni 07.12`, `/kunbekor 01.01`
 - `/sababli 5 10.12-20.12 ta'til`, `/sababsiz 5 12.12`
+- `/tabel 5 00012` — 1C tabel raqami, `/1c` — 1C holati va hozir yuborish
 - `/xulosa` — xulosani hozir guruhga tashlash, `/eslat` — hozir eslatish
 
 Excel faylda 4 varaq: **Jadval** (✓ belgilar, formulali hisob), **Batafsil** (izoh bilan), **Hisobotlar** (oy davomidagi barcha hisobot matni), **Kunlar** (bayramlar).
@@ -53,6 +57,10 @@ Bot **24/7 ishlaydigan serverda** turishi kerak (VPS, oyiga ~5$). Kompyuterda is
 
 Ma'lumotlar: `data/alcana.db` (SQLite). Zaxira — shu bitta faylni nusxalash.
 
+## 1C
+
+Bot kunlik yozuvlarni 1C HTTP-servisiga yuboradi, oy oxirida 1C da ulardan oylik hujjat tuziladi. 1C dasturchiga **`docs/1C_ulash.md`** ni bering: so'rov formati va tayyor BSL kodi o'sha yerda. Keyin `.env` ga `ONEC_URL`, `ONEC_USER`, `ONEC_PASSWORD` yoziladi va har xodimga `/tabel` biriktiriladi.
+
 ## Sozlamalar (`.env`)
 
 `BONUS`, `JARIMA`, `MIN_FOIZ`, `MUDDAT`, `XULOSA_VAQTI`, `ESLATMA_VAQTLARI`, `ISH_KUNLARI` — `.env.example` da izoh bilan.
@@ -63,7 +71,8 @@ Ma'lumotlar: `data/alcana.db` (SQLite). Zaxira — shu bitta faylni nusxalash.
 - `bot/texts.py` — bot yozadigan barcha matnlar
 - `bot/logic.py` — bonus/jarima hisobi
 - `excel/Alcana_bonus_jarima_jadvali.xlsx` — qo'lda to'ldiriladigan bo'sh jadval (botsiz ishlatish uchun)
-- `shablonlar/Shablonlar.md` — copy-paste shablonlar (bot ishlamay qolsa)
+- `shablonlar/Shablonlar.md` — copy-paste shablonlar (bot ishlamay qolsa). Qayta yasash: `python scripts/make_templates_md.py`
+- `bot/onec.py`, `docs/1C_ulash.md` — 1C bilan ulanish
 - Yangi oy uchun bo'sh jadval: `python scripts/make_excel.py 2027 1`
 
 ## Tekshirish

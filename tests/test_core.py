@@ -34,12 +34,12 @@ def test_percent_and_numbers():
 def test_statuses_and_month():
     db, led = setup()
     a = db.add_employee(1, "Karimov Jasur", None, "dizayner", "ofis", date(2026, 12, 1))
-    b = db.add_employee(2, "Aliyev Sardor", None, "pechatnik", "sex", date(2026, 12, 1))
+    b = db.add_employee(2, "Aliyev Sardor", None, "olchov", "sex", date(2026, 12, 1))
     c = db.add_employee(3, "Yangi Xodim", None, "ai", "ofis", date(2026, 12, 3))
     on = lambda d, h, m: datetime(2026, 12, d, h, m, tzinfo=TZ)
     db.save_report(a.id, date(2026, 12, 1), full("dizayner"), 100, on(1, 20, 0), False)
     db.save_report(a.id, date(2026, 12, 2), full("dizayner"), 80, on(2, 21, 0), False)
-    db.save_report(b.id, date(2026, 12, 1), full("pechatnik"), 100, on(1, 22, 5), True)
+    db.save_report(b.id, date(2026, 12, 1), full("olchov"), 100, on(1, 22, 5), True)
     db.set_excuse(b.id, date(2026, 12, 2), "kasal")
     db.set_override(date(2026, 12, 3), "dam", "bayram")
     now = on(4, 21, 0)  # payshanba... 4-dekabr juma, muddatdan oldin
@@ -66,7 +66,7 @@ def test_statuses_and_month():
 def test_texts_and_export(tmp_path):
     db, led = setup()
     a = db.add_employee(1, "Karimov Jasur", None, "dizayner", "ofis", date(2026, 12, 1))
-    b = db.add_employee(2, "Aliyev <b>Sardor", None, "pechatnik", "sex", date(2026, 12, 1))
+    b = db.add_employee(2, "Aliyev <b>Sardor", None, "olchov", "sex", date(2026, 12, 1))
     now = datetime(2026, 12, 2, 23, 0, tzinfo=TZ)
     db.save_report(a.id, date(2026, 12, 2), full("dizayner"), 100, now.replace(hour=20), False)
     post = texts.group_post(a, date(2026, 12, 2), full("dizayner"), 100, False, led)

@@ -76,22 +76,12 @@ ROLES: dict[str, Role] = {
             Q("jarayonda", "Nechtasi jarayonda?", "son"),
             Q("kechikayotgan", "Kechikayotgan buyurtmalar va sababi"),
         )),
-        Role("harf", "Harf yasovchi", "sex", (
-            Q("tayyor", "Nechta harf tayyorlandi?", "son"),
-            Q("jarayonda", "Nechtasi jarayonda?", "son"),
-            Q("brak", "Brak: nechta va sababi (bo'lmasa — 0)"),
-        )),
-        Role("pechatnik", "Pechatnik", "sex", (
-            Q("buyurtma", "Nechta buyurtma chop etildi?", "son"),
-            Q("m2", "Jami necha m² chop etildi?", "son"),
-            Q("navbat", "Navbatda nechta buyurtma bor?", "son"),
-            Q("brak", "Brak: necha m² va sababi (bo'lmasa — 0)"),
-            Q("uskuna", "Uskuna holati (printer, kraska, golovka)"),
-        )),
-        Role("montajchi", "Montajchi", "sex", (
-            Q("ornatildi", "Nechta obyektga o'rnatildi? (manzillari)"),
+        Role("olchov", "O'lchov oluvchi", "sex", (
+            Q("chiqildi", "Nechta obyektga chiqdingiz?", "son"),
             Q("olchov", "Nechta o'lchov olindi?", "son"),
-            Q("qoldirilgan", "Qoldirilgan ishlar va sababi"),
+            Q("manzil", "Manzillar va mijozlar (qisqacha: qayer, kim, nima o'lchandi)"),
+            Q("topshirildi", "Nechtasi dizaynerga / sexga topshirildi?", "son"),
+            Q("qoldirilgan", "Qoldirilgan yoki ko'chirilgan o'lchovlar va sababi"),
         )),
     )
 }

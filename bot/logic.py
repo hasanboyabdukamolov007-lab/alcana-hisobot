@@ -7,6 +7,7 @@ from dataclasses import dataclass, field
 from datetime import date, datetime, time, timedelta
 
 from .db import DB, Employee, Report
+from .templates import ROLES
 
 BONUS = "bonus"        # 22:00 gacha, yetarli foiz bilan topshirdi
 JARIMA = "jarima"      # topshirmadi
@@ -85,6 +86,8 @@ class Ledger:
     def due(self, emp: Employee, d: date, overrides=None) -> bool:
         """Shu kuni xodimdan hisobot talab qilinadimi."""
         if d < emp.start_day or (emp.end_day and d > emp.end_day):
+            return False
+        if emp.role not in ROLES:  # hisobot topshirmaydigan lavozim
             return False
         return self.is_workday(d, overrides)
 

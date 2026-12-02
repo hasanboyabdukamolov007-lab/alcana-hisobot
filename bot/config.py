@@ -35,6 +35,9 @@ class Config:
     cutoff: time  # shu vaqtgacha ogohlantirish bilan qabul qilinadi
     summary_time: time
     reminder_times: tuple[time, ...] = field(default_factory=tuple)
+    onec_url: str = ""
+    onec_user: str = ""
+    onec_password: str = ""
     # Ish kunlari: 0=dushanba ... 6=yakshanba
     work_weekdays: frozenset[int] = frozenset({0, 1, 2, 3, 4, 5})
 
@@ -63,6 +66,9 @@ def load() -> Config:
         reminder_times=tuple(
             _time(t) for t in os.environ.get("ESLATMA_VAQTLARI", "18:00,20:00,21:00,21:40,22:00").split(",") if t.strip()
         ),
+        onec_url=os.environ.get("ONEC_URL", ""),
+        onec_user=os.environ.get("ONEC_USER", ""),
+        onec_password=os.environ.get("ONEC_PASSWORD", ""),
         work_weekdays=frozenset(
             int(x) for x in os.environ.get("ISH_KUNLARI", "0,1,2,3,4,5").split(",") if x.strip()
         ),

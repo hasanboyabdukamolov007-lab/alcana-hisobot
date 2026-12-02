@@ -1,9 +1,9 @@
-# Kunlik hisobot shablonlari (lotin)
+# Kunlik hisobot shablonlari
 
 Bot savollarni shu tartibda beradi. Bot ishlamay qolsa — shablonni nusxa olib, to'ldirib, guruhga tashlanadi.
 Bo'lmagan narsaga «yo'q» yoki 0 yoziladi. Har bir lavozim oxirida — shaxsiy rivojlanish.
 
-Savollarni o'zgartirish: `bot/templates.py` — bot ham, guruhdagi post ham o'zi moslashadi.
+Hisobotni faqat shu lavozimlar topshiradi. Savollarni o'zgartirish: `bot/templates.py`, keyin shu skript.
 
 ## 1. Nazoratchi (ofis)
 
@@ -21,8 +21,8 @@ F.I.Sh.:
 ▪️ Xodimlardan tushgan takliflar: 
 ▪️ Tartib-intizom bo'yicha qilingan ishlar: 
 
-📚 Shaxsiy rivojlanish: 
-💡 Undan nimani o'rgandingiz, ishda qanday qo'llaysiz? (1–2 gap): 
+📚 Rivojlanish: 
+💡 O'rgangani: 
 ```
 
 ## 2. Dizayner (ofis)
@@ -36,8 +36,8 @@ F.I.Sh.:
 ▪️ Nechtasi yakunlandi: 
 ▪️ Yakunlanmaganlari: nomi va necha foizda (masalan: Korzinka banner — 70%): 
 
-📚 Shaxsiy rivojlanish: 
-💡 Undan nimani o'rgandingiz, ishda qanday qo'llaysiz? (1–2 gap): 
+📚 Rivojlanish: 
+💡 O'rgangani: 
 ```
 
 ## 3. Sotuv menejeri (ofis)
@@ -54,8 +54,8 @@ F.I.Sh.:
 ▪️ Olingan avans summasi (so'm): 
 ▪️ Nechta eski mijoz bilan ishladingiz: 
 
-📚 Shaxsiy rivojlanish: 
-💡 Undan nimani o'rgandingiz, ishda qanday qo'llaysiz? (1–2 gap): 
+📚 Rivojlanish: 
+💡 O'rgangani: 
 ```
 
 ## 4. AI xodimi (ofis)
@@ -73,8 +73,8 @@ F.I.Sh.:
 ▪️ Tejalgan vaqt, taxminan (soat): 
 ▪️ Muammolar va kerakli resurslar (obuna, kompyuter kuchi, ma'lumot): 
 
-📚 Shaxsiy rivojlanish: 
-💡 Undan nimani o'rgandingiz, ishda qanday qo'llaysiz? (1–2 gap): 
+📚 Rivojlanish: 
+💡 O'rgangani: 
 ```
 
 ## 5. Sex boshlig'i (sex)
@@ -89,69 +89,23 @@ F.I.Sh.:
 ▪️ Nechtasi jarayonda: 
 ▪️ Kechikayotgan buyurtmalar va sababi: 
 
-📚 Shaxsiy rivojlanish: 
-💡 Undan nimani o'rgandingiz, ishda qanday qo'llaysiz? (1–2 gap): 
+📚 Rivojlanish: 
+💡 O'rgangani: 
 ```
 
-## 6. Harf yasovchi (sex)
+## 6. O'lchov oluvchi (sex)
 
 ```
-📝 KUNLIK HISOBOT — Harf yasovchi
+📝 KUNLIK HISOBOT — O'lchov oluvchi
 Sana: __.__.____
 F.I.Sh.: 
 
-▪️ Nechta harf tayyorlandi: 
-▪️ Nechtasi jarayonda: 
-▪️ Brak: nechta va sababi (bo'lmasa — 0): 
-
-📚 Shaxsiy rivojlanish: 
-💡 Undan nimani o'rgandingiz, ishda qanday qo'llaysiz? (1–2 gap): 
-```
-
-## 7. Pechatnik (sex)
-
-```
-📝 KUNLIK HISOBOT — Pechatnik
-Sana: __.__.____
-F.I.Sh.: 
-
-▪️ Nechta buyurtma chop etildi: 
-▪️ Jami necha m² chop etildi: 
-▪️ Navbatda nechta buyurtma bor: 
-▪️ Brak: necha m² va sababi (bo'lmasa — 0): 
-▪️ Uskuna holati (printer, kraska, golovka): 
-
-📚 Shaxsiy rivojlanish: 
-💡 Undan nimani o'rgandingiz, ishda qanday qo'llaysiz? (1–2 gap): 
-```
-
-## 8. Montajchi (sex)
-
-```
-📝 KUNLIK HISOBOT — Montajchi
-Sana: __.__.____
-F.I.Sh.: 
-
-▪️ Nechta obyektga o'rnatildi? (manzillari): 
+▪️ Nechta obyektga chiqdingiz: 
 ▪️ Nechta o'lchov olindi: 
-▪️ Qoldirilgan ishlar va sababi: 
+▪️ Manzillar va mijozlar (qisqacha: qayer, kim, nima o'lchandi): 
+▪️ Nechtasi dizaynerga / sexga topshirildi: 
+▪️ Qoldirilgan yoki ko'chirilgan o'lchovlar va sababi: 
 
-📚 Shaxsiy rivojlanish: 
-💡 Undan nimani o'rgandingiz, ishda qanday qo'llaysiz? (1–2 gap): 
-```
-
-## Guruhga tushadigan hisobot ko'rinishi
-
-```
-📝 Kunlik hisobot — 02.12.2026 (chorshanba)
-👤 Karimov Jasur · Dizayner
-
-▪️ Bugun nechta vazifa oldingiz: 6
-▪️ Nechtasi yakunlandi: 4
-▪️ Yakunlanmaganlari: Korzinka banner — 70%, Makro lightbox — 40%
-
-▪️ 📚 Shaxsiy rivojlanish: «Grafik dizayn asoslari», 30 bet
-▪️ 💡 Undan nimani o'rgandingiz, ishda qanday qo'llaysiz: ...
-━━━━━━━━━━━━
-✅ Hisobot 100% qoniqarli topshirildi — 10.000 so'm bonus beriladi.
+📚 Rivojlanish: 
+💡 O'rgangani: 
 ```

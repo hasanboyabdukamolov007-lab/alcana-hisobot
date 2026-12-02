@@ -47,6 +47,7 @@ CREATE TABLE IF NOT EXISTS pending (
 );
 CREATE TABLE IF NOT EXISTS settings (key TEXT PRIMARY KEY, value TEXT);
 CREATE TABLE IF NOT EXISTS sent_log (key TEXT PRIMARY KEY, at TEXT NOT NULL);
+CREATE TABLE IF NOT EXISTS onec_sent (key TEXT PRIMARY KEY, digest TEXT NOT NULL, payload TEXT NOT NULL, at TEXT NOT NULL);
 """
 
 
@@ -61,6 +62,7 @@ class Employee:
     start_day: date
     end_day: date | None
     active: bool
+    tabel: str | None = None
 
 
 @dataclass
@@ -80,7 +82,7 @@ def _emp(r) -> Employee:
         r["id"], r["tg_id"], r["full_name"], r["username"], r["role"], r["dept"],
         date.fromisoformat(r["start_day"]),
         date.fromisoformat(r["end_day"]) if r["end_day"] else None,
-        bool(r["active"]),
+        bool(r["active"]), r["tabel"],
     )
 
 
@@ -97,6 +99,9 @@ class DB:
         self.conn.row_factory = sqlite3.Row
         self.conn.execute("PRAGMA foreign_keys = ON")
         self.conn.executescript(SCHEMA)
+        cols = {r["name"] for r in self.conn.execute("PRAGMA table_info(employees)")}
+        if "tabel" not in cols:
+            self.conn.execute("ALTER TABLE employees ADD COLUMN tabel TEXT")
         self.conn.commit()
 
     def _x(self, sql: str, args=()) -> sqlite3.Cursor:
@@ -164,7 +169,7 @@ class DB:
         return [_emp(r) for r in self.conn.execute(sql)]
 
     def update_employee(self, emp_id: int, **fields) -> None:
-        allowed = {"full_name", "username", "role", "dept", "start_day", "end_day", "active"}
+        allowed = {"full_name", "username", "role", "dept", "start_day", "end_day", "active", "tabel"}
         sets = []
         args = []
         for k, v in fields.items():
@@ -222,6 +227,17 @@ class DB:
 
     def excuses(self) -> dict[tuple[int, date], str | None]:
         return {(r["employee_id"], date.fromisoformat(r["day"])): r["note"] for r in self.conn.execute("SELECT * FROM excuses")}
+
+    # --- 1C ---
+    def onec_sent(self) -> dict[str, tuple[str, str]]:
+        return {r["key"]: (r["digest"], r["payload"]) for r in self.conn.execute("SELECT * FROM onec_sent")}
+
+    def onec_mark(self, items: list[tuple[str, str, str]], at: datetime) -> None:
+        self.conn.executemany(
+            "INSERT INTO onec_sent(key, digest, payload, at) VALUES(?,?,?,?) "
+            "ON CONFLICT(key) DO UPDATE SET digest=excluded.digest, payload=excluded.payload, at=excluded.at",
+            [(k, d, p, at.isoformat()) for k, d, p in items])
+        self.conn.commit()
 
     def close(self) -> None:
         with closing(self.conn):

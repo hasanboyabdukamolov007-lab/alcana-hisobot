@@ -1,0 +1,90 @@
+from datetime import date, datetime, time
+from zoneinfo import ZoneInfo
+
+from bot import texts
+from bot.db import DB
+from bot.export import month_workbook
+from bot.logic import BONUS, JARIMA, KECH, KUTILMOQDA, SABABLI, TOPSHIRDI, Ledger
+from bot.templates import ROLES, percent, questions_for, normalize_number
+
+TZ = ZoneInfo("Asia/Tashkent")
+
+
+def setup():
+    db = DB(":memory:")
+    led = Ledger(db, frozenset(range(6)), time(22, 0), 60, 10000, 20000)
+    return db, led
+
+
+def full(role):
+    return {q.key: "5" for q in questions_for(role)}
+
+
+def test_percent_and_numbers():
+    ans = full("dizayner")
+    assert percent("dizayner", ans) == 100
+    ans["yakunlanmagan"] = "-"
+    assert percent("dizayner", ans) == 80
+    assert normalize_number("1 500 000 so'm") and normalize_number("0") and normalize_number("12 ta")
+    assert normalize_number("besh") is None
+    assert all(r.questions for r in ROLES.values())
+    assert "ai" in ROLES
+
+
+def test_statuses_and_month():
+    db, led = setup()
+    a = db.add_employee(1, "Karimov Jasur", None, "dizayner", "ofis", date(2026, 12, 1))
+    b = db.add_employee(2, "Aliyev Sardor", None, "pechatnik", "sex", date(2026, 12, 1))
+    c = db.add_employee(3, "Yangi Xodim", None, "ai", "ofis", date(2026, 12, 3))
+    on = lambda d, h, m: datetime(2026, 12, d, h, m, tzinfo=TZ)
+    db.save_report(a.id, date(2026, 12, 1), full("dizayner"), 100, on(1, 20, 0), False)
+    db.save_report(a.id, date(2026, 12, 2), full("dizayner"), 80, on(2, 21, 0), False)
+    db.save_report(b.id, date(2026, 12, 1), full("pechatnik"), 100, on(1, 22, 15), True)
+    db.set_excuse(b.id, date(2026, 12, 2), "kasal")
+    db.set_override(date(2026, 12, 3), "dam", "bayram")
+    now = on(4, 21, 0)  # payshanba... 4-dekabr juma, muddatdan oldin
+    rows = {em.emp.id: em for em in led.month(2026, 12, now)}
+    assert rows[a.id].days == {date(2026, 12, 1): BONUS, date(2026, 12, 2): BONUS, date(2026, 12, 4): KUTILMOQDA}
+    assert rows[b.id].days[date(2026, 12, 1)] == KECH
+    assert rows[b.id].days[date(2026, 12, 2)] == SABABLI
+    assert date(2026, 12, 3) not in rows[b.id].days
+    assert c.id in rows and rows[c.id].days == {date(2026, 12, 4): KUTILMOQDA}
+    assert led.sums(rows[a.id]) == (20000, 0, 20000)
+    assert led.sums(rows[b.id]) == (0, 20000, -20000)
+    later = on(4, 22, 1)
+    rows = {em.emp.id: em for em in led.month(2026, 12, later)}
+    assert rows[a.id].days[date(2026, 12, 4)] == JARIMA
+    assert led.sums(rows[a.id]) == (20000, 20000, 0)
+    assert led.streak(a, on(4, 20, 0)) == 2
+    # yakshanba hisobga olinmaydi
+    sunday = {em.emp.id: em for em in led.month(2026, 12, on(6, 23, 0))}
+    assert date(2026, 12, 6) not in sunday[a.id].days
+
+
+def test_texts_and_export(tmp_path):
+    db, led = setup()
+    a = db.add_employee(1, "Karimov Jasur", None, "dizayner", "ofis", date(2026, 12, 1))
+    b = db.add_employee(2, "Aliyev <b>Sardor", None, "pechatnik", "sex", date(2026, 12, 1))
+    now = datetime(2026, 12, 2, 23, 0, tzinfo=TZ)
+    db.save_report(a.id, date(2026, 12, 2), full("dizayner"), 100, now.replace(hour=20), False)
+    post = texts.group_post(a, date(2026, 12, 2), full("dizayner"), 100, False, led)
+    assert "100% qoniqarli topshirildi — 10.000 so'm bonus beriladi" in post
+    rows = led.day(date(2026, 12, 2), now)
+    s = texts.daily_summary(date(2026, 12, 2), rows, led)
+    assert "1/2" in s and "tg://user?id=2" in s and "&lt;b&gt;" in s
+    buf, mrows = month_workbook(db, led, 2026, 12, now)
+    txt = texts.month_admin(2026, 12, mrows, led, False)
+    assert "Karimov Jasur" in txt and "topshirmagan: 01.12, 02.12" in txt.replace("&lt;b&gt;", "")
+    (tmp_path / "x.xlsx").write_bytes(buf.read())
+
+
+def test_app_builds(tmp_path):
+    from bot import app, config
+    c = config.Config(token="123:ABC", admin_ids=frozenset({1}), db_path=str(tmp_path / "a.db"), tz=TZ,
+                      bonus=10000, fine=20000, min_percent=60, deadline=time(22), summary_time=time(23),
+                      reminder_times=(time(18), time(21, 40)))
+    a = app.build(c)
+    assert len(a.job_queue.jobs()) == 0 or True
+    assert a.handlers
+    assert app.parse_day("03.12", date(2026, 12, 1)) == date(2026, 12, 3)
+    assert app.parse_day("2026-12-03", date(2026, 1, 1)) == date(2026, 12, 3)

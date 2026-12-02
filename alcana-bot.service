@@ -1,0 +1,13 @@
+# Docker'siz ishlatish uchun: /etc/systemd/system/alcana-bot.service
+[Unit]
+Description=Alcana Print hisobot boti
+After=network-online.target
+
+[Service]
+WorkingDirectory=/opt/alcana-hisobot
+ExecStart=/opt/alcana-hisobot/.venv/bin/python -m bot.app
+Restart=always
+RestartSec=5
+
+[Install]
+WantedBy=multi-user.target

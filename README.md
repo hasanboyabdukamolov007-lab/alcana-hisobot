@@ -1,0 +1,72 @@
+# Alcana Print — kunlik hisobot boti
+
+Xodim botga hisobot topshiradi → bot guruhga tashlaydi → 22:00 da bonus/jarima yozadi → 23:00 da guruhga xulosa → oy oxirida adminga Excel va batafsil hisobot.
+
+## Nima qiladi
+
+| Vaqt | Nima bo'ladi |
+|---|---|
+| Kun davomida | Xodim «📝 Hisobot topshirish» bosadi, bot lavozimiga qarab savollarni bittadan beradi. Hisobot guruhga tushadi, ostida: *«✅ Hisobot 85% qoniqarli topshirildi — 10.000 so'm bonus beriladi.»* |
+| 18:00, 20:00, 21:00, 21:40 | Topshirmaganlarga shaxsiy eslatma + shu oydagi natijasi (bonus/jarima). Oxirgisi — «20 daqiqa qoldi». |
+| 22:00 | Topshirganlarga tabrik (+10.000, ketma-ket kunlar), topshirmaganlarga «−20.000 jarima» xabari. |
+| 23:00 | Guruhga qisqa xulosa: ofis / sex bo'yicha kim topshirdi (foizi bilan), topshirmaganlar **otmetka** qilinadi, kunlik bonus/jarima summasi. |
+| Oyning oxirgi kuni 23:30 | Adminga: batafsil matn (har xodim: necha kun, qaysi sanalarda topshirmagan, kech, sababli) + Excel. Guruhga: oy reytingi. |
+
+Ish kunlari: dushanba–shanba. Yakshanba va admin belgilagan bayramlar hisobga olinmaydi.
+
+**Foiz qanday hisoblanadi:** javob berilgan savollar / jami savollar. «yo'q» yoki 0 — javob hisoblanadi, «⏭ O'tkazib yuborish» — hisoblanmaydi. 60% dan kam bo'lsa bot qabul qilmaydi, qayta to'ldirishni so'raydi (`MIN_FOIZ`).
+
+**22:00 dan keyin** topshirilsa — hisobot yoziladi va guruhga tushadi, lekin jarima qoladi («⏰ kech»).
+
+## Admin nimalarni ko'radi
+
+Hamma hisobot guruhda + bot ichida:
+
+- `/bugun` — bugun kim topshirdi, kim yo'q (foiz, vaqt)
+- `/kun 03.12` — istalgan kun
+- `/korish 5 03.12` — xodimning shu kungi to'liq hisoboti
+- `/natija 5` — xodimning oy bo'yicha har kuni
+- `/oy` — hozirgacha bo'lgan oylik hisobot + Excel (`/oy 11.2026` — o'tgan oy)
+- `/xodimlar`, `/lavozim 5`, `/bolim 5 sex`, `/ochir 5`
+- `/dam 01.01 Yangi yil`, `/ishkuni 07.12`, `/kunbekor 01.01`
+- `/sababli 5 10.12-20.12 ta'til`, `/sababsiz 5 12.12`
+- `/xulosa` — xulosani hozir guruhga tashlash, `/eslat` — hozir eslatish
+
+Excel faylda 4 varaq: **Jadval** (✓ belgilar, formulali hisob), **Batafsil** (izoh bilan), **Hisobotlar** (oy davomidagi barcha hisobot matni), **Kunlar** (bayramlar).
+
+## Ishga tushirish
+
+1. @BotFather → `/newbot` → token oling.
+2. @userinfobot ga yozib, o'z Telegram ID'ingizni bilib oling.
+3. Serverda:
+   ```bash
+   git clone <repo> && cd Task-manager/alcana-hisobot
+   cp .env.example .env     # BOT_TOKEN va ADMIN_IDS ni yozing
+   docker compose up -d --build
+   ```
+   Docker'siz: `python3 -m venv .venv && .venv/bin/pip install -r requirements.txt && .venv/bin/python -m bot.app` (doimiy ishlashi uchun — `alcana-bot.service`).
+4. Botni umumiy guruhga qo'shing, guruhda `/guruh` yozing.
+5. Xodimlar botga `/start` bosadi, F.I.Sh. yozadi → sizga lavozim tugmalari keladi → tanlaysiz. Tayyor.
+
+Bot **24/7 ishlaydigan serverda** turishi kerak (VPS, oyiga ~5$). Kompyuterda ishlatsa, kompyuter o'chganda 22:00 / 23:00 xabarlari ketmaydi (yonganda bot o'tkazib yuborilganini bajaradi, lekin eslatmalar kechikadi).
+
+Ma'lumotlar: `data/alcana.db` (SQLite). Zaxira — shu bitta faylni nusxalash.
+
+## Sozlamalar (`.env`)
+
+`BONUS`, `JARIMA`, `MIN_FOIZ`, `MUDDAT`, `XULOSA_VAQTI`, `ESLATMA_VAQTLARI`, `ISH_KUNLARI` — `.env.example` da izoh bilan.
+
+## Fayllar
+
+- `bot/templates.py` — lavozimlar va savollar (shablonni o'zgartirish — shu yerda)
+- `bot/texts.py` — bot yozadigan barcha matnlar
+- `bot/logic.py` — bonus/jarima hisobi
+- `excel/Alcana_bonus_jarima_jadvali.xlsx` — qo'lda to'ldiriladigan bo'sh jadval (botsiz ishlatish uchun)
+- `shablonlar/Shablonlar.md` — copy-paste shablonlar (bot ishlamay qolsa)
+- Yangi oy uchun bo'sh jadval: `python scripts/make_excel.py 2027 1`
+
+## Tekshirish
+
+```bash
+pip install -r requirements.txt pytest && python -m pytest -q
+```

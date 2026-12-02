@@ -1,0 +1,773 @@
+"""Telegram bot: ro'yxatdan o'tish, hisobot topshirish, admin buyruqlari, kunlik vazifalar."""
+import logging
+import os
+from datetime import date, datetime, time, timedelta
+from html import escape as _esc
+
+
+def escape(s: str) -> str:
+    return _esc(s, quote=False)
+
+from telegram import (BotCommand, BotCommandScopeAllPrivateChats, BotCommandScopeChat, InlineKeyboardButton,
+                      InlineKeyboardMarkup, KeyboardButton, ReplyKeyboardMarkup, Update)
+from telegram.constants import ChatType, ParseMode
+from telegram.error import TelegramError
+from telegram.ext import (Application, ApplicationBuilder, CallbackQueryHandler, CommandHandler, ContextTypes,
+                          ConversationHandler, Defaults, MessageHandler, filters)
+
+from . import config, texts
+from .db import DB, Employee
+from .export import month_workbook
+from .logic import BONUS, JARIMA, KECH, KUTILMOQDA, SABABLI, TOPSHIRDI, Ledger, fmt_day, money
+from .templates import ROLES, is_answered, normalize_number, percent, questions_for
+
+log = logging.getLogger("alcana")
+
+ANSWER, CONFIRM, REG_NAME = range(3)
+BTN_REPORT = "📝 Hisobot topshirish"
+BTN_ME = "📈 Mening natijam"
+EMP_KB = ReplyKeyboardMarkup([[KeyboardButton(BTN_REPORT)], [KeyboardButton(BTN_ME)]], resize_keyboard=True)
+
+
+# ---------------------------------------------------------------- yordamchi
+def cfg(ctx) -> config.Config:
+    return ctx.bot_data["cfg"]
+
+
+def db(ctx) -> DB:
+    return ctx.bot_data["db"]
+
+
+def led(ctx) -> Ledger:
+    return ctx.bot_data["led"]
+
+
+def now(ctx) -> datetime:
+    return datetime.now(cfg(ctx).tz)
+
+
+def is_admin(ctx, user_id: int) -> bool:
+    return user_id in cfg(ctx).admin_ids
+
+
+def parse_day(text: str, today: date) -> date | None:
+    text = text.strip()
+    for fmt in ("%d.%m.%Y", "%Y-%m-%d", "%d.%m.%y"):
+        try:
+            return datetime.strptime(text, fmt).date()
+        except ValueError:
+            pass
+    try:
+        return datetime.strptime(f"{text}.{today.year}", "%d.%m.%Y").date()
+    except ValueError:
+        return None
+
+
+async def send(ctx, chat_id: int, text: str, **kw) -> int | None:
+    try:
+        msg = await ctx.bot.send_message(chat_id, text, parse_mode=ParseMode.HTML, disable_web_page_preview=True, **kw)
+        return msg.message_id
+    except TelegramError as e:
+        log.warning("send to %s failed: %s", chat_id, e)
+        return None
+
+
+async def to_admins(ctx, text: str, **kw) -> None:
+    for a in cfg(ctx).admin_ids:
+        await send(ctx, a, text, **kw)
+
+
+def group_id(ctx) -> int | None:
+    v = db(ctx).get_setting("group_id")
+    return int(v) if v else None
+
+
+def month_em(ctx, emp: Employee):
+    n = now(ctx)
+    rows = led(ctx).month(n.year, n.month, n, [emp])
+    return rows[0] if rows else None
+
+
+def admin_only(fn):
+    async def wrap(update: Update, ctx: ContextTypes.DEFAULT_TYPE):
+        if not is_admin(ctx, update.effective_user.id):
+            return
+        return await fn(update, ctx)
+    wrap.__name__ = fn.__name__
+    return wrap
+
+
+# ---------------------------------------------------------------- /start va ro'yxat
+ADMIN_HELP = """<b>Admin buyruqlari</b>
+
+<b>Sozlash</b>
+/guruh — guruh ichida yozing: bot hisobotlarni shu guruhga tashlaydi
+/xodimlar — ro'yxat (ID bilan)
+/lavozim 5 — 5-xodim lavozimini o'zgartirish
+/bolim 5 sex — bo'limni o'zgartirish (ofis / sex)
+/ochir 5 — xodimni o'chirish (ishdan ketdi)
+
+<b>Ko'rish</b>
+/bugun — bugun kim topshirdi, kim yo'q
+/kun 03.12 — boshqa kun
+/korish 5 03.12 — 5-xodimning shu kungi hisoboti
+/natija 5 — 5-xodimning shu oydagi holati
+/oy — shu oy Excel + batafsil hisobot (/oy 11.2026 — boshqa oy)
+
+<b>Kunlar</b>
+/dam 01.01 Yangi yil — dam olish kuni (hech kim jarima olmaydi)
+/ishkuni 07.12 — yakshanbani ish kuni qilish
+/kunbekor 01.01 — yuqoridagi belgini olib tashlash
+/sababli 5 03.12 kasal — sababli (na bonus, na jarima)
+/sababli 5 10.12-20.12 ta'til — oraliq
+/sababsiz 5 03.12 — sababli belgini olib tashlash
+
+<b>Qo'lda</b>
+/xulosa — bugungi xulosani guruhga hozir tashlash
+/eslat — topshirmaganlarga hozir eslatma"""
+
+EMP_HELP = """<b>Qanday ishlaydi</b>
+• Har ish kuni (dushanba–shanba) {deadline} gacha «📝 Hisobot topshirish» tugmasini bosing.
+• Bot savollarni bittadan beradi. Bo'lmasa — «yo'q» yoki 0 yozing. O'tkazib yuborilgan savol foizni tushiradi.
+• Hisobot o'zi guruhga tushadi.
+• {deadline} gacha topshirsangiz <b>+{bonus}</b>, topshirmasangiz <b>−{fine}</b>.
+• Kamida {min}% to'ldirilgan hisobot qabul qilinadi."""
+
+
+def emp_help(ctx) -> str:
+    c = cfg(ctx)
+    return EMP_HELP.format(deadline=f"{c.deadline:%H:%M}", bonus=money(c.bonus), fine=money(c.fine), min=c.min_percent)
+
+
+async def start(update: Update, ctx: ContextTypes.DEFAULT_TYPE):
+    if update.effective_chat.type != ChatType.PRIVATE:
+        return ConversationHandler.END
+    user = update.effective_user
+    emp = db(ctx).employee_by_tg(user.id)
+    if is_admin(ctx, user.id):
+        await update.message.reply_html(ADMIN_HELP, reply_markup=EMP_KB if emp and emp.active else None)
+        return ConversationHandler.END
+    if emp and emp.active:
+        await update.message.reply_html(
+            f"Assalomu alaykum, {escape(emp.full_name)}!\nLavozim: {texts.role_title(emp)}\n\n{emp_help(ctx)}",
+            reply_markup=EMP_KB)
+        return ConversationHandler.END
+    if db(ctx).get_pending(user.id):
+        await update.message.reply_text("So'rovingiz adminga yuborilgan. Tasdiqlanishini kuting.")
+        return ConversationHandler.END
+    await update.message.reply_text("Assalomu alaykum! Alcana Print hisobot boti.\n\nFamiliya, ism, sharifingizni to'liq yozing:")
+    return REG_NAME
+
+
+async def reg_name(update: Update, ctx: ContextTypes.DEFAULT_TYPE):
+    name = " ".join(update.message.text.split())
+    if len(name) < 5 or len(name.split()) < 2:
+        await update.message.reply_text("To'liq yozing: familiya va ism (masalan: Karimov Jasur Anvarovich).")
+        return REG_NAME
+    user = update.effective_user
+    db(ctx).add_pending(user.id, name, user.username, now(ctx))
+    rows = []
+    keys = list(ROLES)
+    for i in range(0, len(keys), 2):
+        rows.append([InlineKeyboardButton(ROLES[k].title, callback_data=f"reg:{user.id}:{k}") for k in keys[i:i + 2]])
+    rows.append([InlineKeyboardButton("🚫 Rad etish", callback_data=f"reg:{user.id}:-")])
+    uname = f" (@{escape(user.username)})" if user.username else ""
+    await to_admins(ctx, f"🆕 Yangi xodim: <b>{escape(name)}</b>{uname}\nLavozimini tanlang:",
+                    reply_markup=InlineKeyboardMarkup(rows))
+    await update.message.reply_text("Rahmat! So'rov adminga yuborildi. Tasdiqlangach, xabar keladi.")
+    return ConversationHandler.END
+
+
+async def reg_decide(update: Update, ctx: ContextTypes.DEFAULT_TYPE):
+    q = update.callback_query
+    if not is_admin(ctx, q.from_user.id):
+        return await q.answer()
+    _, tg_id, role = q.data.split(":")
+    tg_id = int(tg_id)
+    p = db(ctx).get_pending(tg_id)
+    if not p:
+        await q.answer("Bu so'rov allaqachon ko'rib chiqilgan.")
+        return await q.edit_message_reply_markup(None)
+    await q.answer()
+    if role == "-":
+        db(ctx).drop_pending(tg_id)
+        await q.edit_message_text(f"🚫 Rad etildi: {escape(p['full_name'])}", parse_mode=ParseMode.HTML)
+        return await send(ctx, tg_id, "So'rovingiz rad etildi. Savol bo'lsa, rahbaringizga murojaat qiling.")
+    n = now(ctx)
+    start_day = n.date() if n.time() < time(18, 0) else n.date() + timedelta(days=1)
+    emp = db(ctx).add_employee(tg_id, p["full_name"], p["username"], role, ROLES[role].dept, start_day)
+    db(ctx).drop_pending(tg_id)
+    await q.edit_message_text(
+        f"✅ Qo'shildi: #{emp.id} <b>{escape(emp.full_name)}</b> — {ROLES[role].title}\nHisob {start_day:%d.%m.%Y} dan.",
+        parse_mode=ParseMode.HTML)
+    await send(ctx, tg_id, f"✅ Siz ro'yxatga qo'shildingiz: <b>{ROLES[role].title}</b>.\n"
+                           f"Hisobot {start_day:%d.%m.%Y} dan hisoblanadi.\n\n{emp_help(ctx)}", reply_markup=EMP_KB)
+
+
+# ---------------------------------------------------------------- hisobot topshirish
+def q_markup() -> InlineKeyboardMarkup:
+    return InlineKeyboardMarkup([[InlineKeyboardButton("⏭ O'tkazib yuborish", callback_data="r:skip"),
+                                  InlineKeyboardButton("❌ Bekor", callback_data="r:cancel")]])
+
+
+async def ask(update: Update, ctx: ContextTypes.DEFAULT_TYPE):
+    st = ctx.user_data["r"]
+    qs = questions_for(st["role"])
+    qn = qs[st["idx"]]
+    hint = " <i>(raqam)</i>" if qn.kind == "son" else ""
+    await send(ctx, update.effective_chat.id, f"<b>{st['idx'] + 1}/{len(qs)}.</b> {escape(qn.text)}{hint}", reply_markup=q_markup())
+
+
+async def report_start(update: Update, ctx: ContextTypes.DEFAULT_TYPE):
+    if update.effective_chat.type != ChatType.PRIVATE:
+        return ConversationHandler.END
+    emp = db(ctx).employee_by_tg(update.effective_user.id)
+    if not emp or not emp.active:
+        await update.message.reply_text("Siz ro'yxatda yo'qsiz. /start bosing.")
+        return ConversationHandler.END
+    n = now(ctx)
+    day = n.date()
+    L = led(ctx)
+    if day < emp.start_day:
+        await update.message.reply_text(f"Hisobot {emp.start_day:%d.%m.%Y} dan boshlanadi. Bugun topshirish shart emas.")
+        return ConversationHandler.END
+    if not L.due(emp, day):
+        await update.message.reply_text("Bugun dam olish kuni — hisobot talab qilinmaydi. Yaxshi dam oling!")
+        return ConversationHandler.END
+    ctx.user_data["r"] = {"day": day.isoformat(), "role": emp.role, "idx": 0, "answers": {}}
+    existing = db(ctx).report(emp.id, day)
+    if existing:
+        await update.message.reply_html(
+            f"Bugungi hisobotingiz bor ({existing.percent}%, {existing.submitted_at:%H:%M}).\n"
+            "Qayta to'ldirsangiz, eskisi almashtiriladi.",
+            reply_markup=InlineKeyboardMarkup([[InlineKeyboardButton("✏️ Qayta to'ldirish", callback_data="r:go"),
+                                                InlineKeyboardButton("❌ Kerak emas", callback_data="r:cancel")]]))
+        return CONFIRM
+    intro = f"Hisobot — {fmt_day(day)}. Savollar: {len(questions_for(emp.role))} ta."
+    if L.is_closed(day, n):
+        intro += f"\n⚠️ {L.deadline:%H:%M} o'tdi — hisobot yoziladi, lekin jarima bekor bo'lmaydi."
+    intro += "\nBo'lmasa — «yo'q» yoki 0 yozing."
+    await update.message.reply_text(intro)
+    await ask(update, ctx)
+    return ANSWER
+
+
+async def answer(update: Update, ctx: ContextTypes.DEFAULT_TYPE):
+    st = ctx.user_data.get("r")
+    if not st:
+        return ConversationHandler.END
+    qs = questions_for(st["role"])
+    qn = qs[st["idx"]]
+    text = update.message.text.strip()
+    if qn.kind == "son" and is_answered(text) and normalize_number(text) is None:
+        await update.message.reply_text("Raqam yozing (masalan: 5). Bo'lmasa — 0.")
+        return ANSWER
+    st["answers"][qn.key] = text
+    return await next_q(update, ctx)
+
+
+async def next_q(update: Update, ctx: ContextTypes.DEFAULT_TYPE):
+    st = ctx.user_data["r"]
+    st["idx"] += 1
+    if st["idx"] < len(questions_for(st["role"])):
+        await ask(update, ctx)
+        return ANSWER
+    return await preview(update, ctx)
+
+
+async def preview(update: Update, ctx: ContextTypes.DEFAULT_TYPE):
+    st = ctx.user_data["r"]
+    emp = db(ctx).employee_by_tg(update.effective_user.id)
+    p = percent(st["role"], st["answers"])
+    st["percent"] = p
+    body = texts.report_body(emp, st["answers"])
+    min_p = cfg(ctx).min_percent
+    if p < min_p:
+        missing = [q.text for q in questions_for(st["role"]) if not is_answered(st["answers"].get(q.key))]
+        msg = (f"{body}\n\n❗️ To'ldirilgan: <b>{p}%</b>. Qabul qilish uchun kamida {min_p}% kerak.\n"
+               f"Javobsiz qolgan: {len(missing)} ta savol. Qaytadan to'ldiring.")
+        kb = [[InlineKeyboardButton("✏️ Qaytadan", callback_data="r:go"), InlineKeyboardButton("❌ Bekor", callback_data="r:cancel")]]
+    else:
+        msg = f"{body}\n\nTo'ldirilgan: <b>{p}%</b>. Guruhga yuboraymi?"
+        kb = [[InlineKeyboardButton("✅ Yuborish", callback_data="r:send")],
+              [InlineKeyboardButton("✏️ Qaytadan", callback_data="r:go"), InlineKeyboardButton("❌ Bekor", callback_data="r:cancel")]]
+    await send(ctx, update.effective_chat.id, msg, reply_markup=InlineKeyboardMarkup(kb))
+    return CONFIRM
+
+
+async def report_cb(update: Update, ctx: ContextTypes.DEFAULT_TYPE):
+    q = update.callback_query
+    await q.answer()
+    action = q.data.split(":")[1]
+    st = ctx.user_data.get("r")
+    try:
+        await q.edit_message_reply_markup(None)
+    except TelegramError:
+        pass
+    if not st or action == "cancel":
+        ctx.user_data.pop("r", None)
+        await send(ctx, q.message.chat_id, "Bekor qilindi.", reply_markup=EMP_KB)
+        return ConversationHandler.END
+    if action == "skip":
+        return await next_q(update, ctx)
+    if action == "go":
+        st.update(idx=0, answers={})
+        await ask(update, ctx)
+        return ANSWER
+    if action == "send":
+        return await submit(update, ctx)
+    return CONFIRM
+
+
+async def submit(update: Update, ctx: ContextTypes.DEFAULT_TYPE):
+    st = ctx.user_data.pop("r")
+    emp = db(ctx).employee_by_tg(update.effective_user.id)
+    day = date.fromisoformat(st["day"])
+    n = now(ctx)
+    L = led(ctx)
+    late = n >= L.deadline_at(day, cfg(ctx).tz)
+    old = db(ctx).report(emp.id, day)
+    if old and not old.late and late:
+        # o'z vaqtida topshirilgan hisobotni kech qayta yozib, bonusni yo'qotmasin
+        late = False
+        n = old.submitted_at
+    rep = db(ctx).save_report(emp.id, day, st["answers"], st["percent"], n, late)
+    gid = group_id(ctx)
+    msg_id = None
+    if gid:
+        if old and old.group_msg_id:
+            try:
+                await ctx.bot.delete_message(gid, old.group_msg_id)
+            except TelegramError:
+                pass
+        msg_id = await send(ctx, gid, texts.group_post(emp, day, st["answers"], st["percent"], late, L))
+        db(ctx).set_report_msg(rep.id, msg_id)
+    else:
+        await to_admins(ctx, "⚠️ Guruh ulanmagan — hisobot guruhga tushmadi. Guruhda /guruh yozing.")
+    where = "Guruhga yuborildi." if msg_id else "Saqlandi."
+    if late:
+        text = f"Hisobot qabul qilindi. {where}\n⚠️ {L.deadline:%H:%M} dan keyin — {money(L.fine)} jarima qoladi. Ertaga o'z vaqtida!"
+    else:
+        text = f"✅ Hisobot qabul qilindi ({st['percent']}%). {where}\n+{money(L.bonus)} bonus. Rahmat!"
+    await send(ctx, update.effective_chat.id, text, reply_markup=EMP_KB)
+    return ConversationHandler.END
+
+
+async def press_button(update: Update, ctx: ContextTypes.DEFAULT_TYPE):
+    await update.message.reply_text("Yuqoridagi tugmalardan birini bosing (✅ Yuborish / ✏️ Qaytadan / ❌ Bekor).")
+    return CONFIRM
+
+
+async def conv_cancel(update: Update, ctx: ContextTypes.DEFAULT_TYPE):
+    ctx.user_data.pop("r", None)
+    await update.message.reply_text("Bekor qilindi.", reply_markup=EMP_KB)
+    return ConversationHandler.END
+
+
+async def my_result(update: Update, ctx: ContextTypes.DEFAULT_TYPE):
+    emp = db(ctx).employee_by_tg(update.effective_user.id)
+    if not emp or not emp.active:
+        return await update.message.reply_text("Siz ro'yxatda yo'qsiz. /start bosing.")
+    em = month_em(ctx, emp)
+    L = led(ctx)
+    n = now(ctx)
+    lines = [texts.month_line(em, L) or "Bu oy hali hisob yo'q."]
+    st = em.days.get(n.date()) if em else None
+    if st == TOPSHIRDI:
+        lines.append("Bugungi hisobot: ✅ topshirilgan.")
+    elif st:
+        lines.append(f"Bugungi hisobot: {texts.STATUS_LABEL[st]}.")
+    s = L.streak(emp, n)
+    if s:
+        lines.append(f"🔥 Ketma-ket: {s} kun.")
+    if em:
+        lines.append(texts.explain(em, L).capitalize())
+    await update.message.reply_html("\n".join(lines), reply_markup=EMP_KB)
+
+
+# ---------------------------------------------------------------- admin
+async def set_group(update: Update, ctx: ContextTypes.DEFAULT_TYPE):
+    if update.effective_chat.type == ChatType.PRIVATE:
+        if is_admin(ctx, update.effective_user.id):
+            await update.message.reply_text("Bu buyruqni guruhning o'zida yozing (botni avval guruhga qo'shing).")
+        return
+    if not is_admin(ctx, update.effective_user.id):
+        return
+    db(ctx).set_setting("group_id", str(update.effective_chat.id))
+    await update.message.reply_text("✅ Guruh ulandi. Hisobotlar va kunlik xulosa shu yerga tushadi.")
+
+
+@admin_only
+async def list_emps(update: Update, ctx: ContextTypes.DEFAULT_TYPE):
+    emps = db(ctx).employees()
+    if not emps:
+        return await update.message.reply_text("Hali xodim yo'q. Xodimlar botga /start bosib ro'yxatdan o'tadi.")
+    lines = [f"<b>Xodimlar: {len(emps)}</b>"]
+    for dept in ("ofis", "sex"):
+        part = [e for e in emps if e.dept == dept]
+        if part:
+            lines.append(f"\n<b>{texts.DEPT_TITLES[dept]}</b>")
+            lines += [f"#{e.id} {escape(e.full_name)} — {texts.role_title(e)}" for e in part]
+    await update.message.reply_html("\n".join(lines))
+
+
+def _emp_arg(ctx, args) -> Employee | None:
+    if not args:
+        return None
+    try:
+        return db(ctx).employee(int(args[0].lstrip("#")))
+    except ValueError:
+        return None
+
+
+@admin_only
+async def set_role(update: Update, ctx: ContextTypes.DEFAULT_TYPE):
+    emp = _emp_arg(ctx, ctx.args)
+    if not emp:
+        return await update.message.reply_text("Masalan: /lavozim 5  (ID — /xodimlar dan)")
+    keys = list(ROLES)
+    rows = [[InlineKeyboardButton(ROLES[k].title, callback_data=f"role:{emp.id}:{k}") for k in keys[i:i + 2]]
+            for i in range(0, len(keys), 2)]
+    await update.message.reply_html(f"{escape(emp.full_name)} — yangi lavozim:", reply_markup=InlineKeyboardMarkup(rows))
+
+
+async def role_cb(update: Update, ctx: ContextTypes.DEFAULT_TYPE):
+    q = update.callback_query
+    if not is_admin(ctx, q.from_user.id):
+        return await q.answer()
+    await q.answer()
+    _, emp_id, role = q.data.split(":")
+    db(ctx).update_employee(int(emp_id), role=role, dept=ROLES[role].dept)
+    emp = db(ctx).employee(int(emp_id))
+    await q.edit_message_text(f"✅ {escape(emp.full_name)} — {ROLES[role].title} ({emp.dept})", parse_mode=ParseMode.HTML)
+
+
+@admin_only
+async def set_dept(update: Update, ctx: ContextTypes.DEFAULT_TYPE):
+    emp = _emp_arg(ctx, ctx.args)
+    if not emp or len(ctx.args) < 2 or ctx.args[1] not in ("ofis", "sex"):
+        return await update.message.reply_text("Masalan: /bolim 5 sex")
+    db(ctx).update_employee(emp.id, dept=ctx.args[1])
+    await update.message.reply_text(f"✅ {emp.full_name} — {ctx.args[1]}")
+
+
+@admin_only
+async def deactivate(update: Update, ctx: ContextTypes.DEFAULT_TYPE):
+    emp = _emp_arg(ctx, ctx.args)
+    if not emp:
+        return await update.message.reply_text("Masalan: /ochir 5")
+    n = now(ctx)
+    end = n.date() if led(ctx).is_closed(n.date(), n) else n.date() - timedelta(days=1)
+    db(ctx).update_employee(emp.id, active=0, end_day=end)
+    await update.message.reply_text(f"✅ {emp.full_name} o'chirildi. {end:%d.%m.%Y} gacha hisob saqlanadi.")
+
+
+@admin_only
+async def today_cmd(update: Update, ctx: ContextTypes.DEFAULT_TYPE):
+    n = now(ctx)
+    await update.message.reply_html(texts.admin_day(n.date(), led(ctx).day(n.date(), n)))
+
+
+@admin_only
+async def day_cmd(update: Update, ctx: ContextTypes.DEFAULT_TYPE):
+    n = now(ctx)
+    d = parse_day(ctx.args[0], n.date()) if ctx.args else None
+    if not d:
+        return await update.message.reply_text("Masalan: /kun 03.12")
+    await update.message.reply_html(texts.admin_day(d, led(ctx).day(d, n)))
+
+
+@admin_only
+async def view_report(update: Update, ctx: ContextTypes.DEFAULT_TYPE):
+    emp = _emp_arg(ctx, ctx.args)
+    n = now(ctx)
+    d = parse_day(ctx.args[1], n.date()) if len(ctx.args or []) > 1 else n.date()
+    if not emp or not d:
+        return await update.message.reply_text("Masalan: /korish 5 03.12")
+    rep = db(ctx).report(emp.id, d)
+    if not rep:
+        return await update.message.reply_text(f"{emp.full_name}: {d:%d.%m.%Y} — hisobot yo'q.")
+    head = f"<b>{escape(emp.full_name)}</b> · {texts.role_title(emp)}\n{fmt_day(d)}, {rep.submitted_at:%H:%M}\n\n"
+    await update.message.reply_html(head + texts.report_body(emp, rep.answers) + "\n\n" + texts.footer(rep.percent, rep.late, led(ctx)))
+
+
+@admin_only
+async def emp_month(update: Update, ctx: ContextTypes.DEFAULT_TYPE):
+    emp = _emp_arg(ctx, ctx.args)
+    if not emp:
+        return await update.message.reply_text("Masalan: /natija 5")
+    em = month_em(ctx, emp)
+    if not em:
+        return await update.message.reply_text("Bu oy hisob yo'q.")
+    L = led(ctx)
+    lines = [f"<b>{escape(emp.full_name)}</b> · {texts.role_title(emp)}", texts.month_line(em, L),
+             escape(texts.explain(em, L)), ""]
+    for d, s in sorted(em.days.items()):
+        rep = em.reports.get(d)
+        lines.append(f"{d:%d.%m} {texts.STATUS_LABEL[s]}" + (f" {rep.percent}% {rep.submitted_at:%H:%M}" if rep else ""))
+    await update.message.reply_html("\n".join(lines))
+
+
+async def send_month(ctx, year: int, month: int, final: bool, chat_ids) -> None:
+    n = now(ctx)
+    buf, rows = month_workbook(db(ctx), led(ctx), year, month, n)
+    text = texts.month_admin(year, month, rows, led(ctx), final)
+    for cid in chat_ids:
+        for chunk in _chunks(text):
+            await send(ctx, cid, chunk)
+        try:
+            buf.seek(0)
+            await ctx.bot.send_document(cid, buf, filename=f"Alcana_hisobot_{year}-{month:02d}.xlsx")
+        except TelegramError as e:
+            log.warning("document failed: %s", e)
+
+
+def _chunks(text: str, size: int = 3800):
+    out, cur = [], ""
+    for line in text.split("\n"):
+        if len(cur) + len(line) + 1 > size:
+            out.append(cur)
+            cur = ""
+        cur += line + "\n"
+    if cur.strip():
+        out.append(cur)
+    return out
+
+
+@admin_only
+async def month_cmd(update: Update, ctx: ContextTypes.DEFAULT_TYPE):
+    n = now(ctx)
+    year, month = n.year, n.month
+    if ctx.args:
+        try:
+            m, y = ctx.args[0].split(".")
+            year, month = int(y), int(m)
+        except ValueError:
+            return await update.message.reply_text("Masalan: /oy 11.2026")
+    final = (year, month) < (n.year, n.month)
+    await send_month(ctx, year, month, final, [update.effective_chat.id])
+
+
+@admin_only
+async def holiday(update: Update, ctx: ContextTypes.DEFAULT_TYPE):
+    cmd = update.message.text.split()[0].lstrip("/").split("@")[0]
+    d = parse_day(ctx.args[0], now(ctx).date()) if ctx.args else None
+    if not d:
+        return await update.message.reply_text(f"Masalan: /{cmd} 01.01")
+    if cmd == "kunbekor":
+        db(ctx).drop_override(d)
+        return await update.message.reply_text(f"✅ {fmt_day(d)} — oddiy kun.")
+    kind = "dam" if cmd == "dam" else "ish"
+    db(ctx).set_override(d, kind, " ".join(ctx.args[1:]) or None)
+    word = "dam olish kuni — hech kimdan hisobot talab qilinmaydi" if kind == "dam" else "ish kuni — hisobot talab qilinadi"
+    await update.message.reply_text(f"✅ {fmt_day(d)}: {word}.")
+
+
+@admin_only
+async def excuse(update: Update, ctx: ContextTypes.DEFAULT_TYPE):
+    cmd = update.message.text.split()[0].lstrip("/").split("@")[0]
+    emp = _emp_arg(ctx, ctx.args)
+    today = now(ctx).date()
+    if not emp or len(ctx.args) < 2:
+        return await update.message.reply_text(f"Masalan: /{cmd} 5 03.12" + (" kasal" if cmd == "sababli" else ""))
+    a, _, b = ctx.args[1].partition("-")
+    d1 = parse_day(a, today)
+    d2 = parse_day(b, today) if b else d1
+    if not d1 or not d2 or d2 < d1:
+        return await update.message.reply_text("Sana noto'g'ri. Masalan: 03.12 yoki 10.12-20.12")
+    note = " ".join(ctx.args[2:]) or None
+    d = d1
+    while d <= d2:
+        if cmd == "sababli":
+            db(ctx).set_excuse(emp.id, d, note)
+        else:
+            db(ctx).drop_excuse(emp.id, d)
+        d += timedelta(days=1)
+    span = f"{d1:%d.%m}" + (f"–{d2:%d.%m}" if d2 != d1 else "")
+    word = "sababli" if cmd == "sababli" else "sababli belgisi olib tashlandi"
+    await update.message.reply_text(f"✅ {emp.full_name}: {span} — {word}.")
+
+
+@admin_only
+async def summary_now(update: Update, ctx: ContextTypes.DEFAULT_TYPE):
+    ok = await post_summary(ctx, now(ctx).date(), force=True)
+    await update.message.reply_text("✅ Guruhga yuborildi." if ok else "Yuborilmadi: guruh ulanmagan yoki bugun ish kuni emas.")
+
+
+@admin_only
+async def remind_now(update: Update, ctx: ContextTypes.DEFAULT_TYPE):
+    n = await send_reminders(ctx, force=True)
+    await update.message.reply_text(f"✅ Eslatma yuborildi: {n} kishiga.")
+
+
+# ---------------------------------------------------------------- jadval bo'yicha vazifalar
+def _today_rows(ctx, d: date):
+    return led(ctx).day(d, now(ctx), db(ctx).employees(active_only=False))
+
+
+async def send_reminders(ctx, force=False) -> int:
+    n = now(ctx)
+    L = led(ctx)
+    key = f"rem:{n.date()}:{n:%H:%M}"
+    if not force and not db(ctx).mark_sent(key, n):
+        return 0
+    if L.is_closed(n.date(), n):
+        return 0
+    left = int((L.deadline_at(n.date(), cfg(ctx).tz) - n).total_seconds() // 60)
+    sent = 0
+    for em in _today_rows(ctx, n.date()):
+        if em.days.get(n.date()) == KUTILMOQDA and em.emp.active:
+            mem = month_em(ctx, em.emp)
+            if await send(ctx, em.emp.tg_id, texts.reminder(em.emp, L, left, texts.month_line(mem, L)), reply_markup=EMP_KB):
+                sent += 1
+    return sent
+
+
+async def close_day(ctx) -> None:
+    n = now(ctx)
+    d = n.date()
+    L = led(ctx)
+    if not L.is_closed(d, n) or not db(ctx).mark_sent(f"close:{d}", n):
+        return
+    for em in _today_rows(ctx, d):
+        st = em.days.get(d)
+        if not em.emp.active or st in (None, SABABLI):
+            continue
+        mem = month_em(ctx, em.emp)
+        mline = texts.month_line(mem, L)
+        if st == BONUS:
+            await send(ctx, em.emp.tg_id, texts.congrats(em.emp, L, L.streak(em.emp, n), mline))
+        elif st == KECH:
+            pass  # kech topshirganda xabar allaqachon berilgan
+        elif st == JARIMA:
+            await send(ctx, em.emp.tg_id, texts.fined(em.emp, L, mline, late=False))
+
+
+async def post_summary(ctx, d: date, force=False) -> bool:
+    gid = group_id(ctx)
+    if not gid:
+        return False
+    rows = _today_rows(ctx, d)
+    if not any(st in (BONUS, JARIMA, KECH, TOPSHIRDI, KUTILMOQDA) for em in rows for st in [em.days.get(d)]):
+        return False
+    if not force and not db(ctx).mark_sent(f"sum:{d}", now(ctx)):
+        return False
+    return await send(ctx, gid, texts.daily_summary(d, rows, led(ctx))) is not None
+
+
+async def month_end(ctx) -> None:
+    n = now(ctx)
+    if (n.date() + timedelta(days=1)).day != 1:
+        return
+    if not db(ctx).mark_sent(f"month:{n:%Y-%m}", n):
+        return
+    await send_month(ctx, n.year, n.month, True, cfg(ctx).admin_ids)
+    gid = group_id(ctx)
+    if gid:
+        await send(ctx, gid, texts.month_group(n.year, n.month, led(ctx).month(n.year, n.month, n), led(ctx)))
+
+
+async def job_reminders(ctx):
+    await send_reminders(ctx)
+
+
+async def job_close(ctx):
+    await close_day(ctx)
+
+
+async def job_summary(ctx):
+    await post_summary(ctx, now(ctx).date())
+
+
+async def job_month(ctx):
+    await month_end(ctx)
+
+
+async def job_catchup(ctx):
+    """Bot o'chib-yonsa, o'tkazib yuborilgan 22:00 / 23:00 / oy yakunini bajaradi."""
+    n = now(ctx)
+    c = cfg(ctx)
+    if n.time() >= c.deadline:
+        await close_day(ctx)
+    if n.time() >= c.summary_time:
+        await post_summary(ctx, n.date())
+    if n.time() >= time(23, 30):
+        await month_end(ctx)
+
+
+# ---------------------------------------------------------------- yig'ish
+async def post_init(app: Application) -> None:
+    await app.bot.set_my_commands([BotCommand("hisobot", "Hisobot topshirish"), BotCommand("natijam", "Mening natijam"),
+                                   BotCommand("start", "Boshlash / yordam")], scope=BotCommandScopeAllPrivateChats())
+    admin_cmds = [BotCommand("bugun", "Bugun kim topshirdi"), BotCommand("oy", "Oylik Excel + hisobot"),
+                  BotCommand("xodimlar", "Xodimlar ro'yxati"), BotCommand("natija", "Xodim natijasi: /natija 5"),
+                  BotCommand("korish", "Hisobotni ko'rish: /korish 5 03.12"), BotCommand("kun", "Boshqa kun: /kun 03.12"),
+                  BotCommand("sababli", "Sababli: /sababli 5 03.12 kasal"), BotCommand("dam", "Dam olish kuni: /dam 01.01"),
+                  BotCommand("hisobot", "Hisobot topshirish"), BotCommand("start", "Yordam")]
+    for a in app.bot_data["cfg"].admin_ids:
+        try:
+            await app.bot.set_my_commands(admin_cmds, scope=BotCommandScopeChat(a))
+        except TelegramError:
+            pass
+
+
+def build(c: config.Config) -> Application:
+    os.makedirs(os.path.dirname(c.db_path) or ".", exist_ok=True)
+    store = DB(c.db_path)
+    app = (ApplicationBuilder().token(c.token).defaults(Defaults(parse_mode=ParseMode.HTML, tzinfo=c.tz))
+           .post_init(post_init).build())
+    app.bot_data.update(cfg=c, db=store, led=Ledger(store, c.work_weekdays, c.deadline, c.min_percent, c.bonus, c.fine))
+
+    private = filters.ChatType.PRIVATE
+    report_conv = ConversationHandler(
+        entry_points=[CommandHandler("hisobot", report_start, filters=private),
+                      MessageHandler(private & filters.Text([BTN_REPORT]), report_start)],
+        states={
+            ANSWER: [MessageHandler(private & filters.TEXT & ~filters.COMMAND & ~filters.Text([BTN_REPORT, BTN_ME]), answer),
+                     CallbackQueryHandler(report_cb, pattern=r"^r:")],
+            CONFIRM: [CallbackQueryHandler(report_cb, pattern=r"^r:"),
+                      MessageHandler(private & filters.TEXT & ~filters.COMMAND & ~filters.Text([BTN_REPORT, BTN_ME]), press_button)],
+        },
+        fallbacks=[CommandHandler("bekor", conv_cancel), CommandHandler("hisobot", report_start, filters=private),
+                   MessageHandler(private & filters.Text([BTN_REPORT]), report_start)],
+        allow_reentry=True,
+    )
+    reg_conv = ConversationHandler(
+        entry_points=[CommandHandler("start", start)],
+        states={REG_NAME: [MessageHandler(private & filters.TEXT & ~filters.COMMAND, reg_name)]},
+        fallbacks=[CommandHandler("start", start)],
+        allow_reentry=True,
+    )
+    app.add_handler(report_conv)
+    app.add_handler(reg_conv)
+    app.add_handler(CallbackQueryHandler(reg_decide, pattern=r"^reg:"))
+    app.add_handler(CallbackQueryHandler(role_cb, pattern=r"^role:"))
+    app.add_handler(CommandHandler("natijam", my_result, filters=private))
+    app.add_handler(MessageHandler(private & filters.Text([BTN_ME]), my_result))
+    app.add_handler(CommandHandler("guruh", set_group))
+    for name, fn in [("xodimlar", list_emps), ("lavozim", set_role), ("bolim", set_dept), ("ochir", deactivate),
+                     ("bugun", today_cmd), ("kun", day_cmd), ("korish", view_report), ("natija", emp_month),
+                     ("oy", month_cmd), ("dam", holiday), ("ishkuni", holiday), ("kunbekor", holiday),
+                     ("sababli", excuse), ("sababsiz", excuse), ("xulosa", summary_now), ("eslat", remind_now)]:
+        app.add_handler(CommandHandler(name, fn, filters=private))
+    app.add_handler(CommandHandler("yordam", start, filters=private))
+
+    jq = app.job_queue
+    for t in c.reminder_times:
+        jq.run_daily(job_reminders, time(t.hour, t.minute, tzinfo=c.tz), name=f"eslatma {t:%H:%M}")
+    jq.run_daily(job_close, time(c.deadline.hour, c.deadline.minute, 30, tzinfo=c.tz), name="muddat")
+    jq.run_daily(job_summary, time(c.summary_time.hour, c.summary_time.minute, tzinfo=c.tz), name="xulosa")
+    jq.run_daily(job_month, time(23, 30, tzinfo=c.tz), name="oy yakuni")
+    jq.run_once(job_catchup, 5, name="catchup")
+    return app
+
+
+def main() -> None:
+    logging.basicConfig(format="%(asctime)s %(levelname)s %(name)s: %(message)s", level=logging.INFO)
+    logging.getLogger("httpx").setLevel(logging.WARNING)
+    c = config.load()
+    build(c).run_polling(allowed_updates=Update.ALL_TYPES)
+
+
+if __name__ == "__main__":
+    main()

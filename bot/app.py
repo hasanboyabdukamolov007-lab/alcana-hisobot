@@ -1,4 +1,6 @@
 """Telegram bot: ro'yxatdan o'tish, hisobot topshirish, admin buyruqlari, kunlik vazifalar."""
+import asyncio
+import json
 import logging
 import os
 from datetime import date, datetime, time, timedelta
@@ -11,7 +13,7 @@ def escape(s: str) -> str:
 from telegram import (BotCommand, BotCommandScopeAllPrivateChats, BotCommandScopeChat, InlineKeyboardButton,
                       InlineKeyboardMarkup, KeyboardButton, ReplyKeyboardMarkup, Update)
 from telegram.constants import ChatType, ParseMode
-from telegram.error import TelegramError
+from telegram.error import BadRequest, TelegramError
 from telegram.ext import (Application, ApplicationBuilder, CallbackQueryHandler, ChatMemberHandler, CommandHandler, ContextTypes,
                           ConversationHandler, Defaults, MessageHandler, filters)
 
@@ -128,7 +130,7 @@ ADMIN_HELP = """<b>Admin buyruqlari</b>
 /haftalik 5 du,pa o'qish — har dushanba va payshanba istisno (du-pa — oraliq; /haftalik 5 yo'q — bekor)
 
 <b>Qo'lda</b>
-/xulosa — bugungi xulosani guruhga hozir tashlash
+/xulosa — guruhdagi bugungi kunlik xabarni hozir yangilash
 /eslat — topshirmaganlarga hozir eslatma
 
 <b>1C</b>
@@ -381,20 +383,11 @@ async def submit(update: Update, ctx: ContextTypes.DEFAULT_TYPE):
         # o'z vaqtida topshirilgan hisobotni kech qayta yozib, bonusni yo'qotmasin
         late = False
         n = old.submitted_at
-    rep = db(ctx).save_report(emp.id, day, st["answers"], st["percent"], n, late)
-    gid = group_id(ctx)
-    msg_id = None
-    if gid:
-        if old and old.group_msg_id:
-            try:
-                await ctx.bot.delete_message(gid, old.group_msg_id)
-            except TelegramError:
-                pass
-        msg_id = await send(ctx, gid, texts.group_post(emp, day, st["answers"], st["percent"], late, L))
-        db(ctx).set_report_msg(rep.id, msg_id)
-    else:
+    db(ctx).save_report(emp.id, day, st["answers"], st["percent"], n, late)
+    ok = await refresh_day(ctx, day)
+    if not group_id(ctx):
         await to_admins(ctx, "⚠️ Guruh ulanmagan — hisobot guruhga tushmadi. Guruhda /guruh yozing.")
-    where = "Guruhga yuborildi." if msg_id else "Saqlandi."
+    where = "Guruhdagi kunlik hisobotga qo'shildi." if ok else "Saqlandi."
     if late:
         text = (f"✅ Hisobot qabul qilindi ({st['percent']}%). {where}\n+{money(L.bonus)} bonus.\n"
                 f"⚠️ Ogohlantirish: muddat {L.deadline:%H:%M} edi. Ertaga o'z vaqtida!")
@@ -784,7 +777,7 @@ async def excuse(update: Update, ctx: ContextTypes.DEFAULT_TYPE):
 @admin_only
 async def summary_now(update: Update, ctx: ContextTypes.DEFAULT_TYPE):
     ok = await post_summary(ctx, now(ctx).date(), force=True)
-    await update.message.reply_text("✅ Guruhga yuborildi." if ok else "Yuborilmadi: guruh ulanmagan yoki bugun ish kuni emas.")
+    await update.message.reply_text("✅ Guruhdagi kunlik xabar yangilandi." if ok else "Yangilanmadi: guruh ulanmagan yoki bugun ish kuni emas.")
 
 
 @admin_only
@@ -888,16 +881,62 @@ async def close_day(ctx) -> None:
             await send(ctx, em.emp.tg_id, texts.fined(em.emp, L, mline))
 
 
-async def post_summary(ctx, d: date, force=False) -> bool:
+async def refresh_day(ctx, d: date) -> bool:
+    """Kunlik yagona xabarni qayta chizadi: hisobotlar ketma-ket, eng ostida xulosa.
+    Telegram xabari 4096 belgidan oshsa, davomi keyingi xabarga o'tadi (xulosa doim oxirida)."""
     gid = group_id(ctx)
     if not gid:
         return False
-    rows = _today_rows(ctx, d)
-    if not any(st in (BONUS, JARIMA, KECH, TOPSHIRDI, KUTILMOQDA) for em in rows for st in [em.days.get(d)]):
+    lock = ctx.bot_data.setdefault("day_lock", asyncio.Lock())
+    async with lock:
+        n = now(ctx)
+        rows = _today_rows(ctx, d)
+        if not any(em.days.get(d) for em in rows):
+            return False
+        chunks = texts.pack(texts.day_blocks(d, rows, led(ctx), final=led(ctx).is_closed(d, n)))
+        key = f"daymsg:{d}:{gid}"
+        ids = json.loads(db(ctx).get_setting(key) or "[]")
+        new_ids = []
+        for i, chunk in enumerate(chunks):
+            if i < len(ids):
+                try:
+                    await ctx.bot.edit_message_text(chunk, gid, ids[i], parse_mode=ParseMode.HTML,
+                                                    disable_web_page_preview=True)
+                    new_ids.append(ids[i])
+                    continue
+                except BadRequest as e:
+                    if "not modified" in str(e).lower():
+                        new_ids.append(ids[i])
+                        continue
+                    log.warning("edit day msg failed: %s", e)
+                except TelegramError as e:
+                    log.warning("edit day msg failed: %s", e)
+            mid = await send(ctx, gid, chunk)
+            if mid is None:
+                db(ctx).set_setting(key, json.dumps(new_ids))
+                return False
+            new_ids.append(mid)
+        for extra in ids[len(chunks):]:
+            try:
+                await ctx.bot.delete_message(gid, extra)
+            except TelegramError:
+                pass
+        db(ctx).set_setting(key, json.dumps(new_ids))
+        return True
+
+
+async def post_summary(ctx, d: date, force=False) -> bool:
+    """22:10: kunlik xabardagi xulosani yakuniy holatga keltiradi va topshirmaganlarni alohida otmetka qiladi."""
+    if not group_id(ctx):
         return False
     if not force and not db(ctx).mark_sent(f"sum:{d}", now(ctx)):
         return False
-    return await send(ctx, gid, texts.daily_summary(d, rows, led(ctx))) is not None
+    ok = await refresh_day(ctx, d)
+    if ok and led(ctx).is_closed(d, now(ctx)) and db(ctx).mark_sent(f"tag:{d}", now(ctx)):
+        tag = texts.missed_tag(d, _today_rows(ctx, d), led(ctx))
+        if tag:
+            await send(ctx, group_id(ctx), tag)
+    return ok
 
 
 async def month_end(ctx) -> None:

@@ -6,7 +6,7 @@ Xodim botga hisobot topshiradi → bot guruhga tashlaydi → 22:10 da bonus/jari
 
 | Vaqt | Nima bo'ladi |
 |---|---|
-| Kun davomida | Xodim «📝 Hisobot topshirish» bosadi, bot lavozimiga qarab savollarni bittadan beradi. Hisobot guruhga tushadi, ostida: *«✅ Hisobot 85% qoniqarli topshirildi — 10.000 so'm bonus beriladi.»* |
+| Kun davomida | Xodim «📝 Hisobot topshirish» bosadi, bot lavozimiga qarab savollarni bittadan beradi. Guruhda kuniga **bitta xabar**: har yangi hisobot unga ketma-ket qo'shiladi (tahrirlanadi), eng ostida kunlik xulosa yangilanib turadi. Har hisobot ostida: *«✅ Hisobot 85% qoniqarli topshirildi — 10.000 so'm bonus beriladi.»* Xabar 4096 belgidan oshsa, davomi keyingi xabarga o'tadi, xulosa doim eng oxirida. |
 | 18:00, 20:00, 21:00, 21:40 | Topshirmaganlarga shaxsiy eslatma + shu oydagi natijasi (bonus/jarima). 21:40 da — «20 daqiqa qoldi». |
 | 22:00 | Muddat. Topshirmaganlarga: «22:10 gacha ogohlantirish bilan qabul qilinadi». |
 | 22:00–22:10 | Hisobot qabul qilinadi, bonus beriladi, lekin guruhdagi post va xulosada ⚠️ ogohlantirish bilan. |

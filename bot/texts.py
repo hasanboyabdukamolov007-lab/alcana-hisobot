@@ -37,12 +37,23 @@ def _is_header(line: str) -> bool:
     return len(letters) >= 3 and letters.isupper()
 
 
+def _bold_label(literal: str) -> str:
+    """Placeholder oldidagi shu qatordagi matn — bot yozgan yorliq, qalin qilinadi."""
+    head, nl, label = literal.rpartition("\n")
+    if not label.strip():
+        return escape(literal)
+    core = label.rstrip()
+    return escape(head + nl) + f"<b>{escape(core)}</b>" + escape(label[len(core):])
+
+
 def fill(template: str, vals: dict[str, str | None]) -> str:
     """Shablonni to'ldiradi. vals qiymatlari tayyor HTML. Javob yo'q bo'lsa — «—» (birligi bilan birga).
-    Birinchi qator va KATTA HARFLI sarlavhalar qalin."""
+    Bot yozgan yorliqlar, birinchi qator va KATTA HARFLI sarlavhalar qalin; xodim javobi oddiy."""
     out, pos = [], 0
     for m in PLACEHOLDER.finditer(template):
-        out.append(escape(template[pos:m.start()]))
+        literal = template[pos:m.start()]
+        # faqat qator boshidagi yorliq qalin ("Bonus: {n} ta xodim = {s}" — o'rtadagi matn emas)
+        out.append(_bold_label(literal) if (pos == 0 or "\n" in literal) else escape(literal))
         key, unit = m.group(1), m.group(2)
         if key not in vals:
             out.append(escape(m.group(0)))
@@ -54,19 +65,25 @@ def fill(template: str, vals: dict[str, str | None]) -> str:
     out.append(escape(template[pos:]))
     lines = "".join(out).split("\n")
     for i, line in enumerate(lines):
-        if line.strip() and (i == 0 or _is_header(line)):
-            lines[i] = f"<b>{line}</b>"
+        plain = line.replace("<b>", "").replace("</b>", "")
+        if plain.strip() and (i == 0 or _is_header(re.sub(r"<[^>]+>", "", plain))):
+            lines[i] = f"<b>{plain}</b>"
     return "\n".join(lines)
 
 
-def answer_vals(emp: Employee, answers: dict) -> dict[str, str | None]:
-    return {q.key: (escape(answers[q.key].strip()) if is_answered(answers.get(q.key)) else None)
+def _cut(text: str, limit: int | None) -> str:
+    text = text.strip()
+    return text if not limit or len(text) <= limit else text[:limit].rstrip() + "…"
+
+
+def answer_vals(emp: Employee, answers: dict, limit: int | None = None) -> dict[str, str | None]:
+    return {q.key: (escape(_cut(answers[q.key], limit)) if is_answered(answers.get(q.key)) else None)
             for q in questions_for(emp.role)}
 
 
-def report_text(emp: Employee, day: date, answers: dict, natija: str = "") -> str:
+def report_text(emp: Employee, day: date, answers: dict, natija: str = "", limit: int | None = None) -> str:
     role = ROLES.get(emp.role)
-    vals = {"sana": fmt_day(day), "fish": mention(emp), "natija": natija, **answer_vals(emp, answers)}
+    vals = {"sana": fmt_day(day), "fish": mention(emp), "natija": natija, **answer_vals(emp, answers, limit)}
     text = fill(role.post, vals)
     return text.rstrip().removesuffix("—").rstrip().removesuffix("━━━━━━━━━━━━").rstrip() if not natija else text
 
@@ -99,10 +116,12 @@ def _num(n: int) -> str:
     return f"{n:,}".replace(",", ".")
 
 
-def daily_summary(day: date, rows: list[EmpMonth], led: Ledger) -> str:
-    done = [em for em in rows if em.days.get(day) in (BONUS, KECH)]
-    late = [em for em in rows if em.days.get(day) == KECH]
-    missed = [em for em in rows if em.days.get(day) == JARIMA]
+def daily_summary(day: date, rows: list[EmpMonth], led: Ledger, final: bool = True) -> str:
+    """final=False — kun davomida yangilanib turadigan ko'rinish (hali topshirmaganlar jarimasiz)."""
+    done = [em for em in rows if em.days.get(day) in (BONUS, KECH, TOPSHIRDI)]
+    done.sort(key=lambda em: em.reports[day].submitted_at)
+    late = [em for em in done if em.reports[day].late]
+    missed = [em for em in rows if em.days.get(day) in (JARIMA, KUTILMOQDA)]
 
     def roster(dept: str) -> str:
         part = [em for em in done if em.emp.dept == dept]
@@ -124,9 +143,63 @@ def daily_summary(day: date, rows: list[EmpMonth], led: Ledger) -> str:
         "jarima_soni": str(len(missed)), "jarima_summa": _num(len(missed) * led.fine),
     }
     template = SUMMARY_TEMPLATE.replace("20.000 so'm", money(led.fine))
+    if not final:
+        vals["bermaganlar"] = "\n".join(f"• {escape(em.emp.full_name)} ({role_title(em.emp)})" for em in missed)
+        vals["jarima_soni"], vals["jarima_summa"] = "0", "0"
+        template = re.sub(r"(?m)^❌ .*$", f"⏳ HALI TOPSHIRMAGANLAR ({led.deadline:%H:%M} gacha)", template)
+        template = template.replace("💰 BUGUNGI NATIJA", "💰 HOZIRGI NATIJA")
     blocks = [blk for blk in template.split("\n\n")
               if not any(f"{{{k}}}" in blk and not vals[k] for k in SUMMARY_LISTS)]
     return fill("\n\n".join(blocks), vals)
+
+
+# --- kunlik yagona xabar: hisobotlar ketma-ket + eng ostida xulosa ---
+DAY_LIMIT = 3900  # Telegram xabari 4096 belgi; HTML teglar uchun zaxira
+REPORT_DIVIDER = "〰〰〰〰〰〰〰〰〰〰"
+
+
+def day_blocks(day: date, rows: list[EmpMonth], led: Ledger, final: bool) -> list[str]:
+    reps = sorted(((em.emp, em.reports[day]) for em in rows if day in em.reports and em.days.get(day)),
+                  key=lambda x: x[1].submitted_at)
+    blocks = [f"🗓 <b>KUNLIK HISOBOTLAR — {fmt_day(day)}</b>\n<i>Hisobotlar topshirilgan sari shu xabarga qo'shiladi.</i>"]
+    if not reps:
+        blocks.append("<i>Hali hisobot yo'q.</i>")
+    for emp, rep in reps:
+        natija = footer(rep.percent, rep.late, led)
+        text = report_text(emp, day, rep.answers, natija)
+        if len(text) > DAY_LIMIT - 300:
+            text = report_text(emp, day, rep.answers, natija, limit=250)
+        blocks.append(text)
+    blocks.append(("🔒 <b>Qabul yopildi.</b>\n" if final else "") + daily_summary(day, rows, led, final))
+    return blocks
+
+
+def pack(blocks: list[str], limit: int = DAY_LIMIT) -> list[str]:
+    """Bloklarni Telegram xabarlariga bo'ladi; xulosa doim oxirgi xabarda."""
+    chunks, cur = [], ""
+    sep = f"\n\n{REPORT_DIVIDER}\n\n"
+    for b in blocks:
+        if len(b) > limit:
+            b = b[:limit - 1] + "…"
+        candidate = b if not cur else cur + sep + b
+        if len(candidate) > limit and cur:
+            chunks.append(cur)
+            cur = b
+        else:
+            cur = candidate
+    if cur:
+        chunks.append(cur)
+    return chunks
+
+
+def missed_tag(day: date, rows: list[EmpMonth], led: Ledger) -> str | None:
+    """22:10 da alohida qisqa xabar: tahrirlangan xabardagi otmetka bildirishnoma bermaydi."""
+    missed = [em for em in rows if em.days.get(day) == JARIMA]
+    if not missed:
+        return None
+    return (f"❌ <b>{fmt_day(day)}</b> — hisobot topshirilmadi, {money(led.fine)} jarima:\n"
+            + "\n".join(f"• {mention(em.emp)}" for em in missed)
+            + f"\n\nErtaga {led.deadline:%H:%M} gacha topshiring.")
 
 
 # --- shaxsiy xabarlar ---

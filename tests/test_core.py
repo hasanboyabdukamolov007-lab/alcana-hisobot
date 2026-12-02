@@ -130,3 +130,22 @@ def test_today_bonus_counts_before_close():
     assert em.days[date(2026, 12, 2)] == TOPSHIRDI
     assert led.sums(em) == (10000, 0, 10000)
     assert "1 kun bonus (+10.000 so'm)" in texts.month_line(em, led)
+
+
+def test_day_message_packing():
+    db, led = setup()
+    day = date(2026, 12, 2)
+    for i in range(8):
+        e = db.add_employee(100 + i, f"Xodim Nomer{i}", None, "ai", "ofis", day)
+        long = {q.key: ("Uzun javob " * 40 if q.kind == "matn" else "3") for q in questions_for("ai")}
+        db.save_report(e.id, day, long, 100, datetime(2026, 12, 2, 20, i, tzinfo=TZ), False)
+    db.add_employee(200, "Kechikkan Xodim", None, "dizayner", "ofis", day)
+    live = led.day(day, datetime(2026, 12, 2, 21, 0, tzinfo=TZ))
+    chunks = texts.pack(texts.day_blocks(day, live, led, final=False))
+    assert len(chunks) > 1 and all(len(c) <= texts.DAY_LIMIT for c in chunks)
+    assert "HALI TOPSHIRMAGANLAR" in chunks[-1] and "Kechikkan Xodim" in chunks[-1]
+    assert "tg://user?id=200" not in chunks[-1]  # kun davomida otmetka yo'q
+    final = led.day(day, datetime(2026, 12, 2, 22, 11, tzinfo=TZ))
+    last = texts.pack(texts.day_blocks(day, final, led, final=True))[-1]
+    assert "Qabul yopildi" in last and "HISOBOT BERMAGANLAR" in last
+    assert "tg://user?id=200" in texts.missed_tag(day, final, led)

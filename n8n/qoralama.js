@@ -56,11 +56,14 @@ function odataUrl(path, query) {
 async function call(method, path, query, body) {
   try {
     return await http({
-      method, url: odataUrl(path, query), json: true, body,
+      method, url: odataUrl(path, query), json: true, body, timeout: 20000,  // 20 soniyada javob bo'lmasa — xato
       headers: { Accept: 'application/json', 'Content-Type': 'application/json' },
       auth: CFG.user ? { username: CFG.user, password: CFG.password } : undefined,
     });
   } catch (e) {
+    if (/timeout|ETIMEDOUT|ECONNREFUSED|EHOSTUNREACH|ENOTFOUND/i.test(String(e.code || e.message))) {
+      throw new Error(`1C ga ulanib bo'lmadi (${e.code || e.message}). baseUrl ni tekshiring: ${CFG.baseUrl}`);
+    }
     const detail = (e.response && (e.response.body || e.response.data)) || e.description || e.message;
     throw new Error(`1C ${method} ${path}: ${typeof detail === 'string' ? detail : JSON.stringify(detail)}`.slice(0, 500));
   }

@@ -65,6 +65,10 @@ Ma'lumotlar: `data/alcana.db` (SQLite). Zaxira — shu bitta faylni nusxalash.
 
 ## 1C
 
+**n8n orqali (BSL kodsiz):** `n8n/OQING.md` — workflow'ni import qilib, 1C OData'ni yoqish kifoya.
+
+**To'g'ridan-to'g'ri HTTP-servis orqali:**
+
 Bot kunlik yozuvlarni 1C HTTP-servisiga yuboradi, oy oxirida 1C da ulardan oylik hujjat tuziladi. 1C dasturchiga **`docs/1C_ulash.md`** ni bering: so'rov formati va tayyor BSL kodi o'sha yerda. Keyin `.env` ga `ONEC_URL`, `ONEC_USER`, `ONEC_PASSWORD` yoziladi va har xodimga `/tabel` biriktiriladi.
 
 ## Sozlamalar (`.env`)

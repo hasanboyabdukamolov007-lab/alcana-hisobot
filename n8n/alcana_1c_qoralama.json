@@ -1,0 +1,143 @@
+{
+ "name": "Alcana hisobot → 1C qoralama",
+ "nodes": [
+  {
+   "id": "b9d62b8f-dc20-4086-91d7-9cc220f9fda3",
+   "name": "Bot: oylik qoralama",
+   "type": "n8n-nodes-base.webhook",
+   "typeVersion": 2,
+   "position": [
+    0,
+    0
+   ],
+   "webhookId": "8b8c542d-fb57-42ca-b5b5-903ba4ec9370",
+   "parameters": {
+    "httpMethod": "POST",
+    "path": "alcana/qoralama",
+    "authentication": "basicAuth",
+    "responseMode": "responseNode",
+    "options": {}
+   }
+  },
+  {
+   "id": "971c0eec-41a4-46ad-a6a8-5ea0c8087fd0",
+   "name": "1C ga qoralama yozish",
+   "type": "n8n-nodes-base.code",
+   "typeVersion": 2,
+   "position": [
+    260,
+    0
+   ],
+   "parameters": {
+    "mode": "runOnceForAllItems",
+    "jsCode": "// =====================================================================\n// Alcana hisobot boti → 1C: oylik bonus/jarima QORALAMA hujjatlari (OData)\n// n8n «Code» node ichida ishlaydi (Run Once for All Items).\n// Kiruvchi: bot yuborgan JSON (webhook body). Chiquvchi: botga javob.\n//   {\"ok\": true, \"hujjatlar\": [{\"turi\": \"bonus\", \"nomer\": \"...\"}]}\n//   {\"ok\": false, \"otkazilgan\": true, \"error\": \"...\"}  — hujjat o'tkazilgan, tegilmaydi\n//   {\"ok\": false, \"error\": \"...\"}                      — boshqa xato, bot keyinroq qayta urinadi\n// Hujjatlar faqat YOZILADI (POST/PATCH), O'TKAZILMAYDI — buxgalter tekshirib o'zi o'tkazadi.\n// =====================================================================\n\n// ======================= SOZLAMALAR (1C dasturchi to'ldiradi) =======================\nconst CFG = {\n  // OData manzili: http://<server>/<baza>/odata/standard.odata\n  baseUrl: 'http://192.168.1.10/zup/odata/standard.odata',\n  user: 'alcana_bot',          // faqat shu ikki hujjatni YOZISH huquqi bor 1C foydalanuvchi\n  password: '',\n  employeeCatalog: 'Catalog_Сотрудники',   // tabel raqami — Code\n  employeeCodeField: 'Code',\n  docs: {\n    bonus: {                               // hisoblash (premiya) hujjati\n      entity: 'Document_Премия',           // ЗАМЕНИТЬ: hujjat turi\n      table: 'Начисления',                 // ЗАМЕНИТЬ: jadval qismi\n      employeeField: 'Сотрудник_Key',\n      amountField: 'Результат',            // ЗАМЕНИТЬ: summa rekviziti\n      header: {                            // ЗАМЕНИТЬ: majburiy rekvizitlar ({oy} — oyning 1-kuni)\n        'МесяцНачисления': '{oy}',\n        // 'Организация_Key': '00000000-0000-0000-0000-000000000000',\n      },\n      rowExtra: {\n        // 'ВидРасчета_Key': '00000000-0000-0000-0000-000000000000',\n      },\n    },\n    jarima: {                              // ushlab qolish hujjati\n      entity: 'Document_РазовоеУдержание', // ЗАМЕНИТЬ\n      table: 'Удержания',                  // ЗАМЕНИТЬ\n      employeeField: 'Сотрудник_Key',\n      amountField: 'Результат',            // ЗАМЕНИТЬ\n      header: {\n        'МесяцНачисления': '{oy}',\n      },\n      rowExtra: {},\n    },\n  },\n};\n// ====================================================================================\n\nconst http = this.helpers.httpRequest.bind(this.helpers);\nconst input = $input.first().json;\nconst data = input.body || input;\n\nfunction odataUrl(path, query) {\n  const q = Object.entries(Object.assign({ $format: 'json' }, query || {}))\n    .map(([k, v]) => `${k}=${encodeURIComponent(v)}`).join('&');\n  return `${CFG.baseUrl.replace(/\\/$/, '')}/${encodeURI(path)}?${q}`;\n}\n\nasync function call(method, path, query, body) {\n  try {\n    return await http({\n      method, url: odataUrl(path, query), json: true, body,\n      headers: { Accept: 'application/json', 'Content-Type': 'application/json' },\n      auth: CFG.user ? { username: CFG.user, password: CFG.password } : undefined,\n    });\n  } catch (e) {\n    const detail = (e.response && (e.response.body || e.response.data)) || e.description || e.message;\n    throw new Error(`1C ${method} ${path}: ${typeof detail === 'string' ? detail : JSON.stringify(detail)}`.slice(0, 500));\n  }\n}\n\nconst employeeCache = {};\nasync function employeeKey(tabel, fish) {\n  if (employeeCache[tabel]) return employeeCache[tabel];\n  const safe = String(tabel).replace(/'/g, \"''\");\n  const res = await call('GET', CFG.employeeCatalog,\n    { $filter: `${CFG.employeeCodeField} eq '${safe}' and DeletionMark eq false`, $select: 'Ref_Key', $top: '1' });\n  const row = (res.value || [])[0];\n  if (!row) throw new Error(`1C da tabel raqami ${tabel} bo'lgan xodim topilmadi (${fish})`);\n  employeeCache[tabel] = row.Ref_Key;\n  return row.Ref_Key;\n}\n\nfunction fillTemplate(obj, monthStart) {\n  const out = {};\n  for (const [k, v] of Object.entries(obj || {})) out[k] = v === '{oy}' ? monthStart : v;\n  return out;\n}\n\nasync function findDraft(doc, marker, monthStart) {\n  // Comment cheksiz satr — 1C filtri bunday maydonda ishlamasligi mumkin, shuning uchun sana bo'yicha olib,\n  // belgini (marker) shu yerda tekshiramiz.\n  const res = await call('GET', doc.entity, {\n    $filter: `Date ge datetime'${monthStart}' and DeletionMark eq false`,\n    $select: 'Ref_Key,Number,Posted,Comment', $top: '1000',\n  });\n  return (res.value || []).find((d) => String(d.Comment || '').startsWith(marker)) || null;\n}\n\nasync function main() {\n  if (!data || !/^\\d{4}-\\d{2}$/.test(String(data.oy || ''))) {\n    return { ok: false, error: \"So'rovda 'oy' yo'q yoki noto'g'ri\" };\n  }\n  const monthStart = `${data.oy}-01T00:00:00`;\n  const asOf = `${data.hisob_sanasi || data.oy + '-01'}T00:00:00`;\n  const hujjatlar = [];\n\n  // Avval ikkala hujjatni tekshiramiz: biri o'tkazilgan bo'lsa — hech narsani o'zgartirmaymiz\n  const found = {};\n  for (const kind of Object.keys(CFG.docs)) {\n    const marker = `[alcana-bot ${data.oy} ${kind}]`;\n    const existing = await findDraft(CFG.docs[kind], marker, monthStart);\n    if (existing && existing.Posted) {\n      return { ok: false, otkazilgan: true, error: `${CFG.docs[kind].entity} №${existing.Number} allaqachon o'tkazilgan` };\n    }\n    found[kind] = { marker, existing };\n  }\n\n  for (const kind of Object.keys(CFG.docs)) {\n    const doc = CFG.docs[kind];\n    const { marker, existing } = found[kind];\n    const rows = [];\n    for (const x of data.xodimlar || []) {\n      const amount = kind === 'bonus' ? x.bonus : x.jarima;\n      if (!amount) continue;\n      rows.push(Object.assign({\n        LineNumber: String(rows.length + 1),\n        [doc.employeeField]: await employeeKey(x.tabel, x.fish),\n        [doc.amountField]: amount,\n      }, doc.rowExtra || {}));\n    }\n    if (!rows.length && !existing) continue;\n\n    const body = Object.assign({}, fillTemplate(doc.header, monthStart), {\n      Comment: `${marker} Qoralama, bot ${data.hisob_sanasi || ''} holatiga to'ldirdi. Tekshirib o'tkazing.`,\n      [doc.table]: rows,\n    });\n    let saved;\n    if (existing) {\n      saved = await call('PATCH', `${doc.entity}(guid'${existing.Ref_Key}')`, {}, body);  // jadval to'liq almashadi\n    } else {\n      body.Date = asOf;\n      saved = await call('POST', doc.entity, {}, body);                                    // O'TKAZILMAYDI\n    }\n    hujjatlar.push({ turi: kind, nomer: (saved && saved.Number) || (existing && existing.Number) || '' });\n  }\n  return { ok: true, hujjatlar };\n}\n\nlet result;\ntry {\n  result = await main();\n} catch (e) {\n  result = { ok: false, error: String(e.message || e).slice(0, 500) };\n}\nreturn [{ json: result }];\n"
+   }
+  },
+  {
+   "id": "8383d9e8-687c-4a5f-a816-d641eb53d721",
+   "name": "Botga javob",
+   "type": "n8n-nodes-base.respondToWebhook",
+   "typeVersion": 1.1,
+   "position": [
+    520,
+    0
+   ],
+   "parameters": {
+    "respondWith": "json",
+    "responseBody": "={{ $json }}",
+    "options": {
+     "responseCode": 200
+    }
+   }
+  },
+  {
+   "id": "5795981c-7333-4597-9d10-580086a2d3fc",
+   "name": "Bot: kunlik yozuvlar",
+   "type": "n8n-nodes-base.webhook",
+   "typeVersion": 2,
+   "position": [
+    0,
+    240
+   ],
+   "webhookId": "1adfff43-2001-44f3-a6a2-9b7e6cf461cb",
+   "parameters": {
+    "httpMethod": "POST",
+    "path": "alcana/hisobot",
+    "authentication": "basicAuth",
+    "responseMode": "responseNode",
+    "options": {}
+   }
+  },
+  {
+   "id": "ecc66ec5-ac10-47e3-8b7c-2d3289bdcb3e",
+   "name": "Kunlik: qabul qilindi",
+   "type": "n8n-nodes-base.respondToWebhook",
+   "typeVersion": 1.1,
+   "position": [
+    260,
+    240
+   ],
+   "parameters": {
+    "respondWith": "json",
+    "responseBody": "={{ { \"ok\": true, \"qabul\": ($json.body.yozuvlar || []).length } }}",
+    "options": {
+     "responseCode": 200
+    }
+   }
+  },
+  {
+   "id": "a693d53e-4b9b-4870-9242-a28bf76f68c1",
+   "name": "Izoh",
+   "type": "n8n-nodes-base.stickyNote",
+   "typeVersion": 1,
+   "position": [
+    -40,
+    -260
+   ],
+   "parameters": {
+    "width": 620,
+    "height": 220,
+    "content": "## Alcana hisobot → 1C\n1. Ikkala Webhook'da **Basic Auth** credential tanlang (botdagi ONEC_USER / ONEC_PASSWORD bilan bir xil).\n2. «1C ga qoralama yozish» ichida SOZLAMALAR blokini to'ldiring: OData manzili, 1C login/parol, hujjat turlari (ЗАМЕНИТЬ).\n3. Workflow'ni **Active** qiling.\n4. Botdagi .env: ONEC_URL=http://<n8n>:5678/webhook/alcana/hisobot\n\nHujjatlar faqat yoziladi, o'tkazilmaydi. O'tkazilgan hujjatga tegilmaydi.\nKunlik yozuvlar hozircha faqat qabul qilinadi (1C ga yozilmaydi)."
+   }
+  }
+ ],
+ "connections": {
+  "Bot: oylik qoralama": {
+   "main": [
+    [
+     {
+      "node": "1C ga qoralama yozish",
+      "type": "main",
+      "index": 0
+     }
+    ]
+   ]
+  },
+  "1C ga qoralama yozish": {
+   "main": [
+    [
+     {
+      "node": "Botga javob",
+      "type": "main",
+      "index": 0
+     }
+    ]
+   ]
+  },
+  "Bot: kunlik yozuvlar": {
+   "main": [
+    [
+     {
+      "node": "Kunlik: qabul qilindi",
+      "type": "main",
+      "index": 0
+     }
+    ]
+   ]
+  }
+ },
+ "settings": {
+  "executionOrder": "v1"
+ },
+ "pinData": {}
+}

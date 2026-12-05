@@ -824,7 +824,7 @@ async def onec_sync(ctx, notify_errors: bool = True) -> str:
             if notify_errors and note.startswith("🔒") and db(ctx).mark_sent(f"1clock:{note[:12]}", n):
                 await to_admins(ctx, escape(note))
     if missing:
-        msg += "\n⚠️ Tabel raqami yo'q, 1C ga ketmadi: " + ", ".join(escape(m) for m in missing) + "\nQo'shish: /tabel 5 00012"
+        msg += "\n⚠️ Tabel raqami yo'q, 1C ga ketmadi: " + ", ".join(escape(m) for m in missing) + "\nQo'shish: /tabel 5 36 (1C dagi ХОДИМЛАР kodi)"
     return msg
 
 
@@ -843,7 +843,7 @@ async def onec_cmd(update: Update, ctx: ContextTypes.DEFAULT_TYPE):
 async def set_tabel(update: Update, ctx: ContextTypes.DEFAULT_TYPE):
     emp = _emp_arg(ctx, ctx.args)
     if not emp or len(ctx.args) < 2:
-        return await update.message.reply_text("Masalan: /tabel 5 00012  (1C dagi tabel raqami)")
+        return await update.message.reply_text("Masalan: /tabel 5 36  (1C dagi ХОДИМЛАР kodi)")
     db(ctx).update_employee(emp.id, tabel=ctx.args[1])
     await update.message.reply_text(f"✅ {emp.full_name} — tabel {ctx.args[1]}. 1C ga keyingi yuborishda ketadi.")
 

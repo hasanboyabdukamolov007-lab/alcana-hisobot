@@ -8,36 +8,35 @@
 // Hujjatlar faqat YOZILADI (POST/PATCH), O'TKAZILMAYDI — buxgalter tekshirib o'zi o'tkazadi.
 // =====================================================================
 
-// ======================= SOZLAMALAR (1C dasturchi to'ldiradi) =======================
+// ======================= SOZLAMALAR =======================
+// Alcana 1C konfiguratsiyasiga moslangan (Catalog_ХОДИМЛАР, ОЙЛИКХИСОБЛАШ, ЖАРИМА_ХИСОБЛАШ).
 const CFG = {
-  // OData manzili: http://<server>/<baza>/odata/standard.odata
-  baseUrl: 'http://192.168.1.10/zup/odata/standard.odata',
-  user: 'alcana_bot',          // faqat shu ikki hujjatni YOZISH huquqi bor 1C foydalanuvchi
+  // n8n va 1C bitta serverda. n8n Docker ichida bo'lsa va <PORT> tashqaridan yopilsa —
+  // 'http://172.17.0.1:<PORT>/...' (Docker host manzili) ga almashtiring.
+  baseUrl: 'http://<SERVER>:<PORT>/<BAZA>/odata/standard.odata',
+  user: '',                    // 1C foydalanuvchi (faqat shu ikki hujjatni YOZISH huquqi bilan)
   password: '',
-  employeeCatalog: 'Catalog_Сотрудники',   // tabel raqami — Code
+  userKey: '',                 // ixtiyoriy: Catalog_ФОЙДАЛАНУВЧИЛАР dagi shu foydalanuvchining Ref_Key'i
+  employeeCatalog: 'Catalog_ХОДИМЛАР',     // botdagi /tabel = shu spravochnikdagi Code (masalan 36)
   employeeCodeField: 'Code',
+  commentField: 'Изох',                    // hujjat izohi — bot belgisi shu yerda turadi
   docs: {
-    bonus: {                               // hisoblash (premiya) hujjati
-      entity: 'Document_Премия',           // ЗАМЕНИТЬ: hujjat turi
-      table: 'Начисления',                 // ЗАМЕНИТЬ: jadval qismi
-      employeeField: 'Сотрудник_Key',
-      amountField: 'Результат',            // ЗАМЕНИТЬ: summa rekviziti
-      header: {                            // ЗАМЕНИТЬ: majburiy rekvizitlar ({oy} — oyning 1-kuni)
-        'МесяцНачисления': '{oy}',
-        // 'Организация_Key': '00000000-0000-0000-0000-000000000000',
-      },
-      rowExtra: {
-        // 'ВидРасчета_Key': '00000000-0000-0000-0000-000000000000',
-      },
+    bonus: {                               // bonus: oylik hisoblash hujjati, qatorlar «Бонус» belgisi bilan
+      entity: 'Document_ОЙЛИКХИСОБЛАШ',
+      table: 'Руйхат',
+      employeeField: 'Ходим_Key',
+      amountField: 'Сумма',
+      rowCommentField: 'Изох',
+      header: {},
+      rowExtra: { 'Бонус': true },
     },
-    jarima: {                              // ushlab qolish hujjati
-      entity: 'Document_РазовоеУдержание', // ЗАМЕНИТЬ
-      table: 'Удержания',                  // ЗАМЕНИТЬ
-      employeeField: 'Сотрудник_Key',
-      amountField: 'Результат',            // ЗАМЕНИТЬ
-      header: {
-        'МесяцНачисления': '{oy}',
-      },
+    jarima: {                              // jarima hujjati
+      entity: 'Document_ЖАРИМА_ХИСОБЛАШ',
+      table: 'Руйхат',
+      employeeField: 'Ходим_Key',
+      amountField: 'Сумма',
+      rowCommentField: 'Изох',
+      header: {},
       rowExtra: {},
     },
   },
@@ -74,7 +73,7 @@ async function employeeKey(tabel, fish) {
   const res = await call('GET', CFG.employeeCatalog,
     { $filter: `${CFG.employeeCodeField} eq '${safe}' and DeletionMark eq false`, $select: 'Ref_Key', $top: '1' });
   const row = (res.value || [])[0];
-  if (!row) throw new Error(`1C da tabel raqami ${tabel} bo'lgan xodim topilmadi (${fish})`);
+  if (!row) throw new Error(`1C da ХОДИМЛАР kodi ${tabel} bo'lgan xodim topilmadi (${fish})`);
   employeeCache[tabel] = row.Ref_Key;
   return row.Ref_Key;
 }
@@ -90,9 +89,9 @@ async function findDraft(doc, marker, monthStart) {
   // belgini (marker) shu yerda tekshiramiz.
   const res = await call('GET', doc.entity, {
     $filter: `Date ge datetime'${monthStart}' and DeletionMark eq false`,
-    $select: 'Ref_Key,Number,Posted,Comment', $top: '1000',
+    $select: `Ref_Key,Number,Posted,${CFG.commentField}`, $top: '1000',
   });
-  return (res.value || []).find((d) => String(d.Comment || '').startsWith(marker)) || null;
+  return (res.value || []).find((d) => String(d[CFG.commentField] || '').startsWith(marker)) || null;
 }
 
 async function main() {
@@ -121,18 +120,25 @@ async function main() {
     for (const x of data.xodimlar || []) {
       const amount = kind === 'bonus' ? x.bonus : x.jarima;
       if (!amount) continue;
-      rows.push(Object.assign({
+      const row = {
         LineNumber: String(rows.length + 1),
         [doc.employeeField]: await employeeKey(x.tabel, x.fish),
-        [doc.amountField]: amount,
-      }, doc.rowExtra || {}));
+        [doc.amountField]: String(amount),
+      };
+      if (doc.rowCommentField) {
+        row[doc.rowCommentField] = kind === 'bonus'
+          ? `Kunlik hisobot bonusi: ${x.bonus_kun} kun o'z vaqtida topshirdi. Alcana bot`
+          : `Kunlik hisobot jarimasi: ${x.jarima_kun} kun topshirmadi (${x.izoh}). Alcana bot`;
+      }
+      rows.push(Object.assign(row, doc.rowExtra || {}));
     }
     if (!rows.length && !existing) continue;
 
     const body = Object.assign({}, fillTemplate(doc.header, monthStart), {
-      Comment: `${marker} Qoralama, bot ${data.hisob_sanasi || ''} holatiga to'ldirdi. Tekshirib o'tkazing.`,
+      [CFG.commentField]: `${marker} Qoralama, bot ${data.hisob_sanasi || ''} holatiga to'ldirdi. Tekshirib o'tkazing.`,
       [doc.table]: rows,
     });
+    if (CFG.userKey) body['Фойдаланувчи_Key'] = CFG.userKey;
     let saved;
     if (existing) {
       saved = await call('PATCH', `${doc.entity}(guid'${existing.Ref_Key}')`, {}, body);  // jadval to'liq almashadi

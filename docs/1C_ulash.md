@@ -108,9 +108,156 @@ Content-Type: application/json; charset=utf-8
 
 Tabel raqami boshqa joyda saqlansa (masalan, `ТабельныйНомер` rekviziti yoki ПИНФЛ bo'yicha), qidiruv qatorini o'zgartiring.
 
-**3. Publikatsiya:** bazani veb-serverga (Apache/IIS) chiqaring, HTTP-servisni yoqing. Faqat shu servisga huquqi bo'lgan alohida 1C foydalanuvchi oching. HTTPS majburiy, chunki parol shu kanal orqali o'tadi. Bot turgan server IP'sidan kirishga ruxsat bering.
+**3. Publikatsiya:** Bot 1C bilan bir ofis tarmog'ida tursa (masalan, noutbuk ofisda), internetga chiqarish shart emas — ichki manzil yetadi: `http://192.168.x.x/<baza>/hs/alcana/hisobot`. Tashqaridan ulansa: bazani veb-serverga (Apache/IIS) chiqaring, HTTP-servisni yoqing. Faqat shu servisga huquqi bo'lgan alohida 1C foydalanuvchi oching. HTTPS majburiy, chunki parol shu kanal orqali o'tadi. Bot turgan server IP'sidan kirishga ruxsat bering.
 
-**4. Oy oxiri:** registrdan xodimlar bo'yicha `Бонус` va `Штраф` yig'indisini olib, konfiguratsiyangizdagi hujjatni yarating. Masalan, ZUP'da «Премия» / «Разовое начисление» va «Удержание» hujjatlari, alohida hisoblash va ushlab qolish turlari bilan. Bu qism konfiguratsiyaga bog'liq, uni siz yozasiz.
+**4. Oy oxiri:** buni bot o'zi qiladi — pastdagi «Oylik qoralama hujjatlar» bo'limiga qarang.
+
+## Oylik qoralama hujjatlar (`/qoralama`)
+
+Bot har kuni 22:11 da, xato bo'lsa har soatda qayta, kunlik yozuvlardan keyin oy bo'yicha jami summalarni yuboradi. 1C bulardan **ikkita hujjat** yaratadi yoki yangilaydi: bonus (hisoblash) va jarima (ushlab qolish). Hujjatlar **faqat yoziladi, o'tkazilmaydi** (`РежимЗаписиДокумента.Запись`). Ular qoralama bo'lib turadi: buxgalter oy oxirida tekshiradi va o'zi o'tkazadi.
+
+- Oy davomida qoralama har kuni yangilanib boradi: summalar o'zgarsa, jadval qayta to'ldiriladi.
+- O'tgan oyning qoralamasi yangi oyning 10-sanasigacha yangilanadi (kech tuzatishlar uchun).
+- Hujjat **o'tkazilgan** bo'lsa, 1C uni o'zgartirmaydi va `otkazilgan: true` qaytaradi. Bot shundan keyin u oyga tegmaydi va adminga xabar beradi.
+- Summalar o'zgarmagan bo'lsa, bot hech narsa yubormaydi.
+
+### So'rov
+
+```
+POST https://<server>/<baza>/hs/alcana/qoralama
+Authorization: Basic <login:parol>
+Content-Type: application/json; charset=utf-8
+
+{
+  "manba": "alcana-bot",
+  "oy": "2026-12",
+  "holat": "qoralama",
+  "hisob_sanasi": "2026-12-15",
+  "xodimlar": [
+    {
+      "tabel": "00012",
+      "fish": "Karimov Jasur Anvarovich",
+      "lavozim": "Dizayner",
+      "bonus_kun": 11,
+      "jarima_kun": 1,
+      "bonus": 110000,
+      "jarima": 20000,
+      "izoh": "topshirmagan: 05.12; sababli: 10.12 — kasal"
+    }
+  ]
+}
+```
+
+### Javob
+
+- Yangilandi: `{"ok": true, "hujjatlar": [{"turi": "bonus", "nomer": "0000-000123"}, {"turi": "jarima", "nomer": "0000-000124"}]}`
+- Hujjat o'tkazilgan: HTTP 200 va `{"ok": false, "otkazilgan": true, "error": "..."}`
+- Boshqa xato: HTTP 400 va `{"ok": false, "error": "..."}`. Bot keyinroq qayta urinadi.
+
+### 1C tomonda
+
+HTTP-servis `alcana` ga ikkinchi shablon qo'shing: `/qoralama`, metod `POST`, обработчик `QoralamaPOST`.
+
+Hujjat turlari va ularning rekvizitlari konfiguratsiyaga qarab har xil bo'ladi. Pastdagi kodda `// ЗАМЕНИТЬ` deb belgilangan joylarni o'zingizniki bilan almashtiring, taxminan 10 qator. ZUP 3.1 uchun odatda bonus — `Документ.Премия` yoki `Документ.РазовоеНачисление`, jarima — ushlab qolish hujjati (bonus va jarima uchun alohida hisoblash/ushlab qolish turi ochish tavsiya etiladi).
+
+```bsl
+// ===== Настройка под конфигурацию =====
+Функция ИмяДокумента(Вид)
+	Возврат ?(Вид = "bonus", "Премия", "РазовоеУдержание");      // ЗАМЕНИТЬ: виды документов
+КонецФункции
+
+Процедура ЗаполнитьШапку(Док, Месяц, Вид)
+	Док.Дата = ТекущаяДатаСеанса();
+	Док.МесяцНачисления = Месяц;                                    // ЗАМЕНИТЬ: реквизит месяца
+	// Док.Организация = ...; Док.ВидРасчета = ...;                 // ЗАМЕНИТЬ: обязательные реквизиты
+КонецПроцедуры
+
+Процедура ДобавитьСтроку(Док, Сотрудник, Сумма, Комментарий)
+	Стр = Док.Начисления.Добавить();                                // ЗАМЕНИТЬ: табличная часть
+	Стр.Сотрудник = Сотрудник;
+	Стр.Результат = Сумма;                                          // ЗАМЕНИТЬ: реквизит суммы
+КонецПроцедуры
+// ======================================
+
+Функция ОтветJSON(Код, Данные)
+	Запись = Новый ЗаписьJSON;
+	Запись.УстановитьСтроку();
+	ЗаписатьJSON(Запись, Данные);
+	Ответ = Новый HTTPСервисОтвет(Код);
+	Ответ.Заголовки.Вставить("Content-Type", "application/json; charset=utf-8");
+	Ответ.УстановитьТелоИзСтроки(Запись.Закрыть(), "UTF-8");
+	Возврат Ответ;
+КонецФункции
+
+Функция НайтиПоМетке(Вид, Метка)
+	Запрос = Новый Запрос(
+	"ВЫБРАТЬ ПЕРВЫЕ 1 Д.Ссылка КАК Ссылка
+	|ИЗ Документ." + ИмяДокумента(Вид) + " КАК Д
+	|ГДЕ НЕ Д.ПометкаУдаления
+	|	И ВЫРАЗИТЬ(Д.Комментарий КАК СТРОКА(100)) ПОДОБНО &Метка");
+	Запрос.УстановитьПараметр("Метка", Метка + "%");
+	Выборка = Запрос.Выполнить().Выбрать();
+	Возврат ?(Выборка.Следующий(), Выборка.Ссылка, Неопределено);
+КонецФункции
+
+Функция QoralamaPOST(Запрос)
+	Попытка
+		Чтение = Новый ЧтениеJSON;
+		Чтение.УстановитьСтроку(Запрос.ПолучитьТелоКакСтроку("UTF-8"));
+		Данные = ПрочитатьJSON(Чтение, Ложь);
+		Чтение.Закрыть();
+		Месяц = Дата(Число(Лев(Данные.oy, 4)), Число(Прав(Данные.oy, 2)), 1);
+
+		Документы = Новый Массив;
+		НачатьТранзакцию();
+		Для Каждого Вид Из СтрРазделить("bonus,jarima", ",") Цикл
+			Метка = "[alcana-bot " + Данные.oy + " " + Вид + "]";
+			Ссылка = НайтиПоМетке(Вид, Метка);
+			Если Ссылка <> Неопределено И Ссылка.Проведен Тогда
+				ОтменитьТранзакцию();
+				Возврат ОтветJSON(200, Новый Структура("ok,otkazilgan,error", Ложь, Истина,
+					"Документ " + Ссылка.Номер + " уже проведён"));
+			КонецЕсли;
+
+			Строки = Новый Массив;
+			Для Каждого Х Из Данные.xodimlar Цикл
+				Сумма = ?(Вид = "bonus", Х.bonus, Х.jarima);
+				Если Сумма <> 0 Тогда
+					Строки.Добавить(Х);
+				КонецЕсли;
+			КонецЦикла;
+			Если Строки.Количество() = 0 И Ссылка = Неопределено Тогда
+				Продолжить;
+			КонецЕсли;
+
+			Док = ?(Ссылка = Неопределено, Документы[ИмяДокумента(Вид)].СоздатьДокумент(), Ссылка.ПолучитьОбъект());
+			ЗаполнитьШапку(Док, Месяц, Вид);
+			Док.Комментарий = Метка + " Qoralama, bot " + Данные.hisob_sanasi + " holatiga to'ldirdi. Tekshirib o'tkazing.";
+			Док.Начисления.Очистить();                                  // ЗАМЕНИТЬ: та же табличная часть
+			Для Каждого Х Из Строки Цикл
+				Сотрудник = Справочники.Сотрудники.НайтиПоКоду(Х.tabel);
+				Если Сотрудник.Пустая() Тогда
+					ВызватьИсключение "Не найден сотрудник с табельным номером " + Х.tabel + " (" + Х.fish + ")";
+				КонецЕсли;
+				ДобавитьСтроку(Док, Сотрудник, ?(Вид = "bonus", Х.bonus, Х.jarima), Х.izoh);
+			КонецЦикла;
+			Док.Записать(РежимЗаписиДокумента.Запись);                 // ТОЛЬКО ЗАПИСЬ, БЕЗ ПРОВЕДЕНИЯ
+			Документы.Добавить(Новый Структура("turi,nomer", Вид, Док.Номер));
+		КонецЦикла;
+		ЗафиксироватьТранзакцию();
+		Возврат ОтветJSON(200, Новый Структура("ok,hujjatlar", Истина, Документы));
+	Исключение
+		Если ТранзакцияАктивна() Тогда
+			ОтменитьТранзакцию();
+		КонецЕсли;
+		Возврат ОтветJSON(400, Новый Структура("ok,error", Ложь, КраткоеПредставлениеОшибки(ИнформацияОбОшибке())));
+	КонецПопытки;
+КонецФункции
+```
+
+Bot ulangan foydalanuvchiga faqat shu ikki hujjatni **yozish** huquqini bering, **o'tkazish** huquqini bermang. Shunda bot xato qilsa ham hujjat o'tkazilib ketmaydi.
+
+Qoralamalarni o'chirish kerak bo'lsa, `.env` da `ONEC_QORALAMA=0` qiling. Kunlik yozuvlar registrga yozilaveradi.
 
 ## Bot tomonda (admin)
 

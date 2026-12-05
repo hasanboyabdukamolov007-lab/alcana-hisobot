@@ -3,6 +3,10 @@
 Har yozuvning kaliti — "xodim:sana". Yozuv o'zgarsa (admin sababli qildi, dam olish kuni belgiladi)
 bot uni qayta yuboradi, 1C o'sha kalit bo'yicha ustidan yozadi. Kun hisobdan chiqsa — holat "bekor", summalar 0.
 Faqat o'zgargan yozuvlar yuboriladi. Xato bo'lsa — keyingi urinishda qaytadan.
+
+Oylik qoralama: har yuborishdan keyin bot oy bo'yicha jami summalarni /qoralama ga yuboradi.
+1C bonus (hisoblash) va jarima (ushlab qolish) hujjatlarini O'TKAZMASDAN — qoralama sifatida
+yaratadi yoki yangilaydi. Buxgalter tekshirib o'zi o'tkazadi. O'tkazilgan hujjatga bot tegmaydi.
 """
 import base64
 import hashlib
@@ -14,7 +18,7 @@ from dataclasses import dataclass
 from datetime import date, datetime, timedelta
 
 from .db import DB
-from .logic import BONUS, JARIMA, KECH, SABABLI, Ledger
+from .logic import BONUS, JARIMA, KECH, SABABLI, Ledger, month_bounds
 from .templates import ROLES
 
 log = logging.getLogger("alcana.1c")
@@ -28,6 +32,12 @@ class OneC:
     user: str
     password: str
     timeout: int = 30
+    drafts: bool = True  # oylik qoralama hujjatlar
+
+    @property
+    def draft_url(self) -> str:
+        base = self.url.rstrip("/")
+        return (base.rsplit("/", 1)[0] if base.endswith("/hisobot") else base) + "/qoralama"
 
 
 def sync_start(today: date) -> date:
@@ -91,9 +101,9 @@ def pending(db: DB, led: Ledger, now: datetime) -> tuple[list[dict], list[str]]:
     return todo, missing
 
 
-def post(conf: OneC, batch: list[dict]) -> None:
-    body = json.dumps({"manba": "alcana-bot", "yozuvlar": batch}, ensure_ascii=False).encode("utf-8")
-    req = urllib.request.Request(conf.url, data=body, method="POST",
+def _request(conf: OneC, url: str, payload: dict) -> dict:
+    body = json.dumps(payload, ensure_ascii=False).encode("utf-8")
+    req = urllib.request.Request(url, data=body, method="POST",
                                  headers={"Content-Type": "application/json; charset=utf-8"})
     if conf.user:
         token = base64.b64encode(f"{conf.user}:{conf.password}".encode()).decode()
@@ -106,8 +116,76 @@ def post(conf: OneC, batch: list[dict]) -> None:
             data = json.loads(text)
         except ValueError:
             raise RuntimeError(f"1C javobi JSON emas: {text[:200]}")
-        if not data.get("ok"):
-            raise RuntimeError(f"1C rad etdi: {text[:300]}")
+        return data
+
+
+def post(conf: OneC, batch: list[dict]) -> None:
+    data = _request(conf, conf.url, {"manba": "alcana-bot", "yozuvlar": batch})
+    if not data.get("ok"):
+        raise RuntimeError(f"1C rad etdi: {json.dumps(data, ensure_ascii=False)[:300]}")
+
+
+# --- oylik qoralama hujjatlar ---
+def month_totals(db: DB, led: Ledger, year: int, month: int, now: datetime) -> tuple[list[dict], list[str]]:
+    """Oy bo'yicha har xodimning yopilgan kunlardagi bonus/jarima jami. Tabelsizlar — alohida ro'yxat."""
+    from .texts import explain  # aylanma importdan qochish
+    out, missing = [], []
+    for em in led.month(year, month, now):
+        closed = {d: st for d, st in em.days.items() if st in HOLAT and led.is_closed(d, now)}
+        bonus_kun = sum(1 for st in closed.values() if st in (BONUS, KECH))
+        jarima_kun = sum(1 for st in closed.values() if st == JARIMA)
+        if not bonus_kun and not jarima_kun:
+            continue
+        if not em.emp.tabel:
+            missing.append(em.emp.full_name)
+            continue
+        em.days = closed
+        out.append({
+            "tabel": em.emp.tabel,
+            "fish": em.emp.full_name,
+            "lavozim": ROLES[em.emp.role].title if em.emp.role in ROLES else em.emp.role,
+            "bonus_kun": bonus_kun, "jarima_kun": jarima_kun,
+            "bonus": bonus_kun * led.bonus, "jarima": jarima_kun * led.fine,
+            "izoh": explain(em, led),
+        })
+    out.sort(key=lambda r: r["fish"])
+    return out, missing
+
+
+def draft_months(today: date) -> list[tuple[int, int]]:
+    start = sync_start(today)
+    months = [(start.year, start.month)]
+    if (today.year, today.month) not in months:
+        months.append((today.year, today.month))
+    return months
+
+
+async def sync_drafts(conf: OneC, db: DB, led: Ledger, now: datetime) -> list[str]:
+    """Oylik qoralamalarni yangilaydi (faqat summalar o'zgargan bo'lsa). Qaytaradi: adminga xabarlar."""
+    import asyncio
+    notes = []
+    for year, month in draft_months(now.date()):
+        ym = f"{year}-{month:02d}"
+        rows, _ = month_totals(db, led, year, month, now)
+        digest = hashlib.sha1(json.dumps(rows, sort_keys=True, ensure_ascii=False).encode()).hexdigest()
+        state = db.get_setting(f"draft:{ym}") or ""
+        if state in (digest, "locked"):
+            continue
+        start, end = month_bounds(year, month)
+        payload = {"manba": "alcana-bot", "oy": ym, "holat": "qoralama",
+                   "hisob_sanasi": min(end, now.date()).isoformat(), "xodimlar": rows}
+        data = await asyncio.to_thread(_request, conf, conf.draft_url, payload)
+        if data.get("ok"):
+            db.set_setting(f"draft:{ym}", digest)
+            docs = ", ".join(f"{h.get('turi')} №{h.get('nomer')}" for h in data.get("hujjatlar", []) if h.get("nomer"))
+            notes.append(f"📝 {ym}: 1C qoralama yangilandi" + (f" ({docs})" if docs else "") + ".")
+        elif data.get("otkazilgan"):
+            db.set_setting(f"draft:{ym}", "locked")
+            notes.append(f"🔒 {ym}: 1C da hujjat allaqachon o'tkazilgan — bot uni o'zgartirmadi. "
+                         f"Yangi tuzatishlar bo'lsa, buxgalter hujjatni o'tkazishdan chiqarsin, keyin /1c.")
+        else:
+            raise RuntimeError(f"1C qoralamani rad etdi: {json.dumps(data, ensure_ascii=False)[:300]}")
+    return notes
 
 
 def mark(db: DB, batch: list[dict], now: datetime) -> None:

@@ -11,7 +11,7 @@ Xodim botga hisobot topshiradi → bot guruhga tashlaydi → 22:10 da bonus/jari
 | 22:00 | Muddat. Topshirmaganlarga: «22:10 gacha ogohlantirish bilan qabul qilinadi». |
 | 22:00–22:10 | Hisobot qabul qilinadi, bonus beriladi, lekin guruhdagi post va xulosada ⚠️ ogohlantirish bilan. |
 | 22:10 | Qabul yopiladi. Topshirganlarga tabrik, topshirmaganlarga «−20.000 jarima». Guruhga qisqa xulosa: ofis / sex bo'yicha kim topshirdi (foizi bilan), topshirmaganlar **otmetka** qilinadi, kunlik bonus/jarima summasi. |
-| 22:11 va har soatda | Yopilgan kunlarning bonus/jarimasi 1C ga yuboriladi (faqat yangi yoki o'zgarganlari). |
+| 22:11 va har soatda | Yopilgan kunlarning bonus/jarimasi 1C ga yuboriladi (faqat yangi yoki o'zgarganlari) va oylik bonus/jarima hujjatlari 1C da **qoralama** (o'tkazilmagan) holda yangilanadi. Buxgalter oy oxirida tekshirib o'tkazadi. |
 | Oyning oxirgi kuni 23:30 | Adminga: batafsil matn (har xodim: necha kun, qaysi sanalarda topshirmagan, kech, sababli) + Excel. Guruhga: oy reytingi. |
 
 Hisobot topshiradigan lavozimlar: **ofis** — nazoratchi, dizayner, sotuv menejeri, AI xodimi; **sex** — sex boshlig'i, o'lchov oluvchi. Boshqalardan hisobot talab qilinmaydi.

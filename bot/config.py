@@ -38,6 +38,7 @@ class Config:
     onec_url: str = ""
     onec_user: str = ""
     onec_password: str = ""
+    onec_drafts: bool = True
     # Ish kunlari: 0=dushanba ... 6=yakshanba
     work_weekdays: frozenset[int] = frozenset({0, 1, 2, 3, 4, 5})
 
@@ -69,6 +70,7 @@ def load() -> Config:
         onec_url=os.environ.get("ONEC_URL", ""),
         onec_user=os.environ.get("ONEC_USER", ""),
         onec_password=os.environ.get("ONEC_PASSWORD", ""),
+        onec_drafts=os.environ.get("ONEC_QORALAMA", "1").strip() not in ("0", "yo'q", "false"),
         work_weekdays=frozenset(
             int(x) for x in os.environ.get("ISH_KUNLARI", "0,1,2,3,4,5").split(",") if x.strip()
         ),

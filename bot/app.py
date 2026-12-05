@@ -789,7 +789,7 @@ async def remind_now(update: Update, ctx: ContextTypes.DEFAULT_TYPE):
 # ---------------------------------------------------------------- 1C
 def onec_conf(ctx) -> onec.OneC | None:
     c = cfg(ctx)
-    return onec.OneC(c.onec_url, c.onec_user, c.onec_password) if c.onec_url else None
+    return onec.OneC(c.onec_url, c.onec_user, c.onec_password, drafts=c.onec_drafts) if c.onec_url else None
 
 
 async def onec_sync(ctx, notify_errors: bool = True) -> str:
@@ -808,6 +808,20 @@ async def onec_sync(ctx, notify_errors: bool = True) -> str:
         return f"❌ Xato: {escape(err)}"
     db(ctx).set_setting("onec_last_ok", texts.now_str(n))
     msg = f"✅ 1C ga yuborildi: {sent} ta yozuv." if sent else "✅ 1C bilan mos, yangi yozuv yo'q."
+    if conf.drafts:
+        try:
+            notes = await onec.sync_drafts(conf, db(ctx), led(ctx), n)
+        except Exception as e:  # noqa: BLE001
+            err = onec.describe_error(e)
+            log.warning("1C draft failed: %s", err)
+            db(ctx).set_setting("onec_last_error", f"{texts.now_str(n)} — qoralama: {err}")
+            if notify_errors and db(ctx).mark_sent(f"1cdrafterr:{n.date()}", n):
+                await to_admins(ctx, f"⚠️ 1C qoralama yangilanmadi: {escape(err)}\nBot har soatda qayta urinadi. Tekshirish: /1c")
+            notes = [f"❌ Qoralama: {escape(err)}"]
+        for note in notes:
+            msg += "\n" + escape(note)
+            if notify_errors and note.startswith("🔒") and db(ctx).mark_sent(f"1clock:{note[:12]}", n):
+                await to_admins(ctx, escape(note))
     if missing:
         msg += "\n⚠️ Tabel raqami yo'q, 1C ga ketmadi: " + ", ".join(escape(m) for m in missing) + "\nQo'shish: /tabel 5 00012"
     return msg

@@ -807,6 +807,7 @@ async def onec_sync(ctx, notify_errors: bool = True) -> str:
             await to_admins(ctx, f"⚠️ 1C ga yuborilmadi: {escape(err)}\nBot har soatda qayta urinadi. Tekshirish: /1c")
         return f"❌ Xato: {escape(err)}"
     db(ctx).set_setting("onec_last_ok", texts.now_str(n))
+    db(ctx).set_setting("onec_last_error", "")  # eski xato endi chalg'itmasin
     msg = f"✅ 1C ga yuborildi: {sent} ta yozuv." if sent else "✅ 1C bilan mos, yangi yozuv yo'q."
     if conf.drafts:
         try:
@@ -833,7 +834,7 @@ async def onec_cmd(update: Update, ctx: ContextTypes.DEFAULT_TYPE):
     d = db(ctx)
     info = [f"<b>1C</b>: {escape(cfg(ctx).onec_url) or '—'}",
             f"Oxirgi muvaffaqiyat: {d.get_setting('onec_last_ok') or '—'}"]
-    if d.get_setting("onec_last_error"):
+    if d.get_setting("onec_last_error"):  # bo'sh satr — xato yo'q
         info.append(f"Oxirgi xato: {escape(d.get_setting('onec_last_error'))}")
     await update.message.reply_html("\n".join(info) + "\n\n" + result)
 
